@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { norm, resolve, apply, build } from "./identity.ts";
+import { roots, type Entry, type State } from "./shared.ts";
+import { reviewApp } from "./api.ts";
+import { compare } from "./compare.ts";
+import { address, ext } from "./photos.ts";
+import { parse } from "./fans.ts";
+import { check } from "./partner.ts";
+import { socket, run } from "./db.ts";
+import fs from "node:fs";
+import { randomBytes } from "node:crypto";
+function row(name: string, id: string): Entry {
+  return {
+    name,
+    norm: norm(name),
+    ids: [id],
+    auto: "",
+    tags: [],
+    info: "",
+    img: "",
+    reason: "",
+    sig: "",
+    prev: 0,
+    candidates: [],
+  };
+}
+function sample(): State {
+  return {
+    nodes: {
+      R1: row("吴亚", "1"),
+      F1: row("呉 亜", "1"),
+      O2: row("吴亚", "2"),
+      F3: row("李沐謠", "3"),
+    },
+    batch: [1, 1, 1, 3],
+    saved: {},
+  };
+}
+test("保留同名记录和三源并集", () => {
+  const s = sample();
+  resolve(s.nodes);
+  assert.equal(s.nodes.F1.auto, "R1");
+  assert.equal(s.nodes.O2.auto, "");
+  assert.equal(roots(s).F3, "F3");
+  assert.equal(norm("譚 思慧"), "谭思慧");
+  s.saved.R1 = { target: "F1", prev: 0, note: "", at: "" };
+  assert.throws(() => roots(s));
+});
+test("异名同号不自动确认", () => {
+  const s = sample();
+  s.nodes.O1 = row("其他", "1");
+  resolve(s.nodes);
+  assert.equal(s.nodes.F1.auto, "");
+});
+test("保留外部站点边界与图片格式验证", () => {
+  assert.equal(address("https://source.48.cn.evil.org/a.jpg"), "");
+  assert.equal(
+    address("/mediasource/a.png?x=1"),
+    "https://source.48.cn/mediasource/a.png",
+  );
+  assert.equal(ext(Buffer.from("<html>")), undefined);
+  assert.equal(ext(Buffer.from("ffd8ff00ffd9", "hex")), "jpg");
+  assert.throws(() => check("USE unknown;"));
+  assert.throws(() => parse(["", "", ""]));
+});
+test("名册对比不显示出生年", () => {
+  const r = compare(
+    [{ sid: "1", sname: "甲", birth_day: "2000-02-01" }],
+    [{ sid: "1", sname: "甲", birth_day: "02-02" }],
+  );
+  assert.equal(r.stats.matched, 1);
+  assert.equal(r.items[0].before, "02-01");
+});
+const host = "127.0.0.1:18809",
+  url = "http://" + host;
+async function post(app: ReturnType<typeof reviewApp>, origin: string) {
+  return app.request(url + "/decision", {
+    method: "POST",
+    headers: { host, origin, "content-type": "application/json" },
+    body: JSON.stringify({
+      key: "F3",
+      target: "R1",
+      note: "样本",
+      prev: 0,
+      batch: [1, 1, 1, 3],
+    }),
+  });
+}
+test("阻止跨站写入", async () => {
+  assert.equal(
+    (await post(reviewApp(sample()), "https://example.org")).status,
+    403,
+  );
+});
+test(
+  "MySQL 临时库迁移及实际审核接口保存",
+  { skip: !process.env.RUN_PHOTO_DB_TEST },
+  async () => {
+    const db = "photo_test_" + randomBytes(8).toString("hex");
+    const root = (s: string) =>
+      run("mysql", ["--no-defaults", "-uroot", ...socket], s);
+    const q = (s: string) => root("USE " + db + ";" + s);
+    root(
+      "CREATE DATABASE " + db + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+    );
+    const original = process.cwd();
+    try {
+      const dir = "db/migration/";
+      for (const f of fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith(".sql"))
+        .sort((a, b) => a.localeCompare(b, "en", { numeric: true })))
+        q(fs.readFileSync(dir + f, "utf8"));
+      q(
+        "INSERT INTO photo_batches(manifest_sha,fetched_at) VALUES(REPEAT('a',64),NOW());INSERT INTO batch_members VALUES(1,'2','甲','SNH',NULL,'missing_sid');INSERT INTO source_exports(source_label,captured_at,manifest_sha) VALUES('sample',NOW(),REPEAT('b',64));INSERT INTO source_export_members VALUES(1,1,JSON_OBJECT('姓名','甲','SID','1'));INSERT INTO fan_catalogs(manifest,source_url) VALUES(REPEAT('c',64),'test');INSERT INTO fan_members VALUES(1,3,'甲','Jia',NULL);",
+      );
+      const folder = fs.mkdtempSync("/tmp/ts-test-");
+      try {
+        process.chdir(folder);
+        const state = build(true, q);
+        const app = reviewApp(state, (s, d) => apply(s, d, q));
+        assert.equal((await post(app, url)).status, 200);
+        assert.equal(build(false, q).saved.F3.target, "R1");
+        assert.equal((await post(app, url)).status, 409);
+        assert.equal(q("SELECT COUNT(*) FROM identity_decisions"), "1");
+      } finally {
+        process.chdir(original);
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
+    } finally {
+      root("DROP DATABASE " + db);
+    }
+  },
+);

@@ -1,0 +1,263 @@
+import fs from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { randomBytes } from "node:crypto";
+import {
+  run,
+  cfg,
+  secure,
+  socket,
+  hash,
+  insert,
+  sql,
+  now,
+  store,
+  fly,
+} from "./db.ts";
+import { observe, opt } from "./photos.ts";
+export const fields =
+  "唯一ID 姓名 口袋ID 期数 昵称 缩写 身高 出生地 爱好 星座 入团时间 所属团体 所属队伍 生日 创建时间 更新时间 状态 官网 状态码 经历 口号 SID 头像 全身照 历史队服照 历史公式照 出生日期 退团时间 拼音 特长 血型".split(
+    " ",
+  );
+const legacy =
+  "comment_likes_log cp_comments cp_creation_records cp_delete_logs cp_edit_logs cp_favorites cp_likes_log cp_votes_log login_attempts member_details_zh notifications user_cps username_changes_log users"
+    .split(" ")
+    .sort();
+const tag = () => new Date().toISOString().replace(/[-:]/g, "");
+export function check(dump: string) {
+  const names = Array.from(
+    dump.matchAll(/^CREATE TABLE `(\w+)`/gm),
+    (m) => m[1],
+  ).sort();
+  if (
+    /^(USE |CREATE DATABASE |\/\*!.*?DEFINER=)/im.test(dump) ||
+    names.join() != legacy.join()
+  )
+    throw Error("保留备份，结构变化需复核");
+}
+export function archive(config: string, db: string, label: string) {
+  if (!/^\w+$/.test(db)) throw Error("数据库名异常");
+  const dir = "local/source-exports/" + tag();
+  const payload =
+    run(
+      "mysql",
+      ["--defaults-file=" + secure(config), ...socket, db],
+      "START TRANSACTION READ ONLY;SELECT JSON_OBJECT(" +
+        fields.map((k) => "'" + k + "'," + k).join(",") +
+        ") FROM member_details_zh ORDER BY 唯一ID;COMMIT;",
+    ) + "\n";
+  const members = [],
+    links = [],
+    at = now(),
+    digest = hash(payload);
+  for (const line of payload.trim().split("\n")) {
+    const p = JSON.parse(line),
+      id = Number(p.唯一ID);
+    members.push([id, line]);
+    for (const [k, kind] of Object.entries({
+      头像: "avatar",
+      全身照: "full_body",
+      历史队服照: "uniform_history",
+      历史公式照: "portrait_history",
+    })) {
+      for (const [i, url] of (p[k] || "").split(";").entries())
+        if (url.trim()) links.push([id, kind, i + 1, url.trim()]);
+    }
+  }
+  store(dir + "/members.jsonl", payload);
+  store(
+    dir + "/manifest.json",
+    JSON.stringify({
+      source: label,
+      captured_at: at,
+      sha256: digest,
+      members: members.length,
+      slots: links.length,
+    }),
+  );
+  sql(
+    "START TRANSACTION;" +
+      insert("source_exports", "source_label captured_at manifest_sha", [
+        [label, at, digest],
+      ]) +
+      "SET @e=LAST_INSERT_ID();" +
+      insert(
+        "source_export_members",
+        "export_id source_member_id profile",
+        members,
+        "@e,",
+      ) +
+      insert(
+        "source_export_images",
+        "export_id source_member_id kind position_no source_url",
+        links,
+        "@e,",
+      ) +
+      "COMMIT;",
+  );
+  return { dir, urls: links.map((l) => l[3]) };
+}
+export async function partner() {
+  const folder =
+      homedir() + "/.local/share/snh48-member-audit/partner/" + tag(),
+    dump = folder + "/original.sql",
+    from = opt("--from-dump"),
+    db = opt("--database");
+  fs.mkdirSync(folder, { recursive: true, mode: 448 });
+  if (from) {
+    fs.copyFileSync(from, dump, fs.constants.COPYFILE_EXCL);
+    if (hash(fs.readFileSync(from)) !== hash(fs.readFileSync(dump)))
+      throw Error("校验失败");
+  } else {
+    const prompt = !fs.existsSync(cfg + "unattended");
+    if (!db || !/^\w+$/.test(db) || (prompt && !process.stdin.isTTY))
+      throw Error("检查源库和交互密码配置");
+    const fd = fs.openSync(folder + "/partial.sql", "wx", 384);
+    try {
+      run(
+        "mysqldump",
+        [
+          "--defaults-file=" + secure(cfg + "source.cnf"),
+          "--protocol=TCP",
+          "--ssl-mode=REQUIRED",
+          ...(prompt ? ["--password"] : []),
+          "--single-transaction",
+          "--quick",
+          "--skip-lock-tables",
+          "--no-tablespaces",
+          "--set-gtid-purged=OFF",
+          "--column-statistics=0",
+          "--routines",
+          "--events",
+          "--triggers",
+          "--hex-blob",
+          "--default-character-set=utf8mb4",
+          db,
+        ],
+        "",
+        process.env,
+        ["inherit", fd, "inherit"],
+      );
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(folder + "/partial.sql", dump);
+  }
+  fs.chmodSync(dump, 256);
+  const bytes = fs.readFileSync(dump),
+    meta: Record<string, unknown> = {
+      source: from ? "offline" : db,
+      captured_at: now(),
+      sha256: hash(bytes),
+    };
+  function save(status: string) {
+    store(
+      folder + "/manifest.json",
+      JSON.stringify({ ...meta, status }, null, 2),
+    );
+  }
+  save("backup");
+  check(bytes.toString());
+  const admin = cfg + "restore-admin.cnf",
+    login = fs.existsSync(admin)
+      ? ["--defaults-file=" + secure(admin)]
+      : ["--no-defaults", "-uroot"];
+  const local = (s: string) => run("mysql", [...login, ...socket], s);
+  const id = randomBytes(10).toString("hex"),
+    raw = "auditraw" + id,
+    work = "auditwork" + id,
+    user = "archive" + id,
+    pass = randomBytes(32).toString("hex"),
+    account = "'" + user + "'@'localhost'";
+  const tmp = fs.mkdtempSync(tmpdir() + "/audit-"),
+    config = tmp + "/client.cnf";
+  function restore(name: string) {
+    local(
+      "CREATE DATABASE " +
+        name +
+        " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON " +
+        name +
+        ".* TO " +
+        account,
+    );
+    const fd = fs.openSync(dump, "r");
+    try {
+      run(
+        "mysql",
+        [
+          "--defaults-file=" + config,
+          ...socket,
+          "--binary-mode",
+          "--local-infile=0",
+          name,
+        ],
+        "",
+        process.env,
+        [fd, "ignore", "pipe"],
+      );
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (
+      local("SHOW TABLES FROM " + name)
+        .split("\n")
+        .sort()
+        .join() != legacy.join()
+    )
+      throw Error("恢复异常");
+    return Object.fromEntries(
+      legacy.map((t) => [
+        t,
+        Number(local("SELECT COUNT(*) FROM " + name + "." + t)),
+      ]),
+    );
+  }
+  local("CREATE USER " + account + " IDENTIFIED BY '" + pass + "'");
+  let exportData;
+  try {
+    store(config, "[client]\nuser=" + user + "\npassword=" + pass + "\n");
+    meta.original_schema = raw;
+    meta.counts = restore(raw);
+    save("restored");
+    if (process.argv.includes("--upgrade")) {
+      const mig = resolve(opt("--migrations") || "../CP-H5/db/migration"),
+        priv = homedir() + "/.config/cp-atlas/private-migrations";
+      if (
+        !fs.existsSync(mig) ||
+        !fs.existsSync(priv + "/V1_1__seed_and_verify_election_ranks.sql")
+      )
+        throw Error("缺少迁移目录");
+      if (JSON.stringify(restore(work)) !== JSON.stringify(meta.counts))
+        throw Error("恢复数量不同");
+      fly(
+        work,
+        user,
+        pass,
+        "filesystem:" + mig + ",filesystem:" + priv,
+        ["baseline", "migrate", "validate"],
+        Number(local("SELECT @@port")),
+      );
+      meta.work_schema = work;
+      meta.version = local(
+        "SELECT version FROM " +
+          work +
+          ".flyway_schema_history ORDER BY installed_rank DESC LIMIT 1",
+      );
+    }
+    if (from && process.argv.includes("--rehearse")) {
+      save("rehearsed");
+      console.log("离线演练完成", meta.version);
+      return;
+    }
+    exportData = archive(config, raw, from ? "partner-offline" : "partner");
+    meta.member_export = exportData.dir;
+    save("exported");
+  } finally {
+    fs.rmSync(tmp, { recursive: true });
+    local("ALTER USER " + account + " ACCOUNT LOCK");
+  }
+  if (process.argv.includes("--images"))
+    await observe(exportData.dir, exportData.urls);
+  save("complete");
+  console.log(folder);
+}

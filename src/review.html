@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>成员身份核对 · 三源档案</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #252c33;
+      background: #f6f5f0;
+      font: 14px/1.55 system-ui;
+    }
+    header,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      background: #fffefa;
+      border-bottom: 1px solid #deddd5;
+      padding: 16px 3%;
+    }
+    b {
+      font-size: 18px;
+    }
+    small,
+    .muted {
+      color: #676c70;
+    }
+    small {
+      letter-spacing: 1px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #d8d8cf;
+      border-radius: 6px;
+      background: white;
+      padding: 8px 12px;
+      min-width: 0;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:hover,
+    .active {
+      border-color: #ad4523;
+      background: #fff2e8;
+      color: #953a19;
+    }
+    .primary {
+      background: #a23d1e;
+      color: white;
+      border-color: #a23d1e;
+    }
+    .push {
+      margin-left: auto;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      height: calc(100vh - 74px);
+    }
+    aside {
+      background: #fffefa;
+      padding: 18px;
+      border-right: 1px solid #deddd5;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    aside input,
+    aside select {
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    #list {
+      overflow: auto;
+      margin-top: 8px;
+    }
+    #list button {
+      display: block;
+      text-align: left;
+      width: 100%;
+      margin: 4px 0;
+    }
+    section {
+      padding: 24px 4%;
+      overflow: auto;
+    }
+    h2 {
+      margin: 0;
+      font: bold 26px serif;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: 14px;
+      margin: 18px 0;
+      align-items: start;
+    }
+    article {
+      max-width: 380px;
+      padding: 14px;
+      border: 1px solid #dddcd3;
+      background: #fffefa;
+      border-radius: 10px;
+      overflow-wrap: anywhere;
+    }
+    article:first-child {
+      border-top: 4px solid #ae4825;
+    }
+    article button {
+      margin-top: 9px;
+      width: 100%;
+    }
+    figure {
+      margin: 10px 0;
+      height: 225px;
+      background: #efeee9;
+      display: grid;
+      place-items: center;
+    }
+    img {
+      height: 225px;
+      width: 100%;
+      object-fit: contain;
+      cursor: zoom-in;
+    }
+    strong {
+      color: #9c3d20;
+    }
+    footer {
+      margin: 16px 0;
+    }
+    #notes {
+      flex: 1;
+      min-width: 160px;
+    }
+    #hits button {
+      margin: 4px;
+    }
+    #msg {
+      color: #923f1c;
+    }
+    p {
+      margin: 8px 0;
+    }
+    progress {
+      width: 100%;
+      accent-color: #a23d1e;
+    }
+    dialog {
+      padding: 8px;
+      border: none;
+    }
+    dialog img {
+      height: 78vh;
+      cursor: zoom-out;
+    }
+    @media (max-width: 750px) {
+      main {
+        display: block;
+        height: auto;
+      }
+      aside {
+        max-height: 270px;
+      }
+      #list {
+        min-height: 70px;
+      }
+      #grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      article {
+        padding: 7px;
+      }
+      figure,
+      img {
+        height: 155px;
+      }
+      section {
+        padding: 12px;
+      }
+    }
+  </style>
+  <body>
+    <div id="app" v-cloak>
+      <header>
+        <b>三源档案　/　成员核对</b
+        ><span>已确认 {{done}} / {{queue.length}}</span
+        ><strong class="push">{{msg}}</strong
+        ><button @click="download">导出确认记录</button>
+      </header>
+      <main>
+        <aside>
+          <input v-model="search" placeholder="姓名、ID、期数、队伍" /><select
+            v-model="scope"
+          >
+            <option v-for="s in scopes">{{s}}</option>
+          </select>
+          <div>{{list.length}} 条记录</div>
+          <progress :value="done" :max="queue.length"></progress>
+          <div id="list">
+            <button
+              v-for="k in list"
+              :key="k"
+              :class="{active:k===current}"
+              @click="pick(k)"
+            >
+              {{saved[k]?'✓ ':''}}{{label(k)}}
+            </button>
+          </div>
+        </aside>
+        <section v-if="a">
+          <div class="row">
+            <h2>{{a.name}}</h2>
+            <button class="push" @click="step(-1)">上一条</button
+            ><button @click="step(1)">下一条</button>
+          </div>
+          <p>{{a.tags.join(' · ')}}　{{a.reason}}</p>
+          <strong v-if="saved[current]"
+            >已确认 → {{label(saved[current].target)}} · {{new
+            Date(saved[current].at).toLocaleString()}}</strong
+          >
+          <span v-else
+            >{{a.auto?'规则关联 → '+label(a.auto):'尚未人工确认'}}</span
+          >
+          <div id="grid">
+            <article v-for="k in cards" :key="k">
+              <strong
+                >{{k===current?'本条记录':nodes[k].norm===a.norm?'同名对照':'其他候选'}}</strong
+              >
+              <div>{{label(k)}}</div>
+              <figure>
+                <img
+                  v-if="nodes[k].img"
+                  :src="nodes[k].img"
+                  referrerpolicy="no-referrer"
+                  alt="暂无可用照片"
+                  @click="zoom=nodes[k].img;$refs.dialog.showModal()"
+                /><span v-else>暂无照片</span>
+              </figure>
+              <b>{{nodes[k].name}}</b>
+              <div>SID {{nodes[k].ids.join(' / ')||'未填'}}</div>
+              <p>{{nodes[k].info}}</p>
+              <div v-if="saved[k]||nodes[k].auto">
+                → {{label(saved[k]?.target||nodes[k].auto)}}
+              </div>
+              <button v-if="k!==current" :disabled="busy" @click="choose(k)">
+                与此人相同
+              </button>
+            </article>
+          </div>
+          <input v-model="lookup" placeholder="从三库另找对照对象" />
+          <div id="hits">
+            <button v-for="k in hits" @click="extra=k;lookup=''">
+              {{label(k)}}
+            </button>
+          </div>
+          <footer>
+            <input
+              id="notes"
+              v-model="note"
+              maxlength="500"
+              placeholder="可选备注"
+            /><button class="primary" :disabled="busy" @click="choose(current)">
+              独立保留</button
+            ><button @click="step(1)">暂时跳过</button>
+          </footer>
+          <p>
+            仅决定第一张卡片的归属。优先指向原库主记录。独立保留将当前记录作为主记录，其他来源仍可指向它。
+          </p>
+          <p class="muted">
+            确认后直接写入本地数据库，重新选择可更正，保留历史。照片优先读取本地存档，部分图片来自粉丝站。
+          </p>
+        </section>
+        <section v-else>没有符合条件的记录</section>
+      </main>
+      <dialog ref="dialog" @click="$refs.dialog.close()">
+        <img v-if="zoom" :src="zoom" referrerpolicy="no-referrer" />
+      </dialog>
+    </div>
+    <style>
+      [v-cloak] {
+        display: none;
+      }
+    </style>
+    <script src="/review.js"></script>
+  </body>
+</html>

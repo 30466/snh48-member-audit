@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-python3 -m member_audit.photo_db validate
+node src/jobs.ts validate
 conf="$HOME/.config/snh48-member-audit"
 if [[ $# -eq 0 ]]; then
   if [[ ! -s "$conf/source.database" ]]; then
@@ -11,4 +11,4 @@ if [[ $# -eq 0 ]]; then
   fi
   set -- --database "$(cat "$conf/source.database")"
 fi
-exec python3 -m member_audit.partner --upgrade --images "$@"
+exec node src/jobs.ts partner --upgrade --images "$@"

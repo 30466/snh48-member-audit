@@ -2,16 +2,10 @@
 *
 !/.gitignore
 !/README.md
-!/member_audit/
-!/member_audit/*.py
-!/member_audit/report.html
-!/tests/
-!/tests/test_*.py
 !/.github/
 !/.github/workflows/
 !/.github/workflows/test.yml
 !/核对成员.command
-!/member_audit/gallery.html
 
 # Versioned structure only. No data or exports.
 !/db/
@@ -21,7 +15,6 @@
 !/db/migration/V3__photo_selection.sql
 !/PHOTO_DATABASE.md
 /local/
-!/member_audit/photo_report.html
 !/db/migration/V4__append_only_link_history.sql
 !/更新图片库.command
 !/浏览图片库.command
@@ -46,4 +39,7 @@
 !/db/migration/V8__identity_links.sql
 !/db/migration/V9__identity_rules.sql
 !/db/migration/V10__manual_identities.sql
-!/member_audit/review.html
+
+!/src/
+!/src/*.ts
+!/src/*.html
