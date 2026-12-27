@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>成员资料核对 · SNH48 GROUP</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#202c36;--muted:#58646c;--line:#d9deda;--accent:#a44028;--paper:#fffefa}
+body{background:#f3f4ef;color:var(--ink);font:15px/1.6 system-ui,"PingFang SC",sans-serif;margin:0}
+main{max-width:1260px;margin:0 auto;padding:36px 4%}
+header,.summary,nav,.filters,.sub,.by{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.sub,.by{justify-content:space-between}
+header{border-top:3px solid var(--ink);padding:16px 0 22px}
+.logo{font:bold 12px monospace;letter-spacing:2px;color:var(--accent)}
+h1{font:700 34px/1.35 Georgia,"Songti SC",serif;letter-spacing:.04em;margin:7px 0}
+p{margin:0} small,.meta,.by{font-size:13px;color:var(--muted)}
+a{color:#1d5567;text-underline-offset:4px}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);margin:0 0 24px;gap:1px;background:var(--line);border:1px solid var(--line)}
+.summary div{background:var(--paper);padding:16px 20px;min-width:0}
+strong{display:block;font:bold 32px/1.2 Georgia,serif;font-variant-numeric:tabular-nums}
+strong.warn{color:var(--accent)}
+nav{gap:4px 16px;border-bottom:1px solid var(--line)}
+button,input,select{color:inherit;font:inherit;border-radius:3px}
+button{cursor:pointer;border:none;background:transparent;padding:8px 2px}
+nav button{border-bottom:3px solid transparent;border-radius:0}
+button[aria-pressed=true]{color:var(--accent);font-weight:650;border-color:currentColor}
+.filters{margin:18px 0 12px;gap:8px}
+input,select{padding:9px 10px;background:var(--paper);border:1px solid #bbc4c3;min-width:0}
+input{flex:1 1 32%}
+.filters button{padding:9px 12px;background:#e4e9e6}
+.sub{font-size:13px;color:var(--muted);margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1.15fr 1fr 2fr 2fr;gap:16px}
+.head{padding:10px 18px;background:#273a43;color:white;font-size:13px}
+article{padding:16px 18px;background:var(--paper);border-bottom:1px solid var(--line);align-items:start}
+article>div{min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+article small{display:block;margin-top:3px;font:12px/1.7 monospace}
+.kind{font-size:12px;background:#ebefef;border-radius:3px;padding:3px 6px;display:inline-block;margin-bottom:6px}
+.alert{background:#fae8de;color:#99321e}
+.val{max-height:192px;overflow:auto;font-size:14px}
+.val span{display:none}
+.by{padding-top:15px}
+.by button{padding:6px 12px;background:var(--paper);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+footer{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--muted)}
+@media(max-width:760px){
+ main{padding:18px 14px}.summary{grid-template-columns:1fr 1fr;margin-bottom:12px}
+ .summary div{padding:11px}strong{font-size:26px}h1{font-size:29px}
+ nav{font-size:14px;gap:0 12px}.head{display:none}.grid:not(.head){grid-template-columns:1fr 1fr;gap:9px}
+ article{padding:14px;margin:10px 0}.val{grid-column:1/-1}
+ .val span{display:block;color:var(--muted);font-size:12px}
+ input{flex-basis:100%}select{flex:1}select,input{font-size:16px}.by{gap:6px}
+}
+</style>
+<main>
+<header>
+<div><div class="logo">SNH48 GROUP　/　ROSTER</div><h1>成员资料核对</h1><p id="intro"></p></div>
+<div class="meta" id="stamp"></div>
+</header>
+<div class="summary" id="summary"></div>
+<nav id="tabs" aria-label="差异类别"></nav>
+<div class="filters">
+<input type="search" id="q" aria-label="搜索" placeholder="搜索姓名、SID、本地 ID 或差异内容">
+<select id="group" aria-label="团体"><option value="">全部团体</option></select>
+<select id="field" aria-label="字段"><option value="">全部字段</option></select>
+<button id="reset">重置</button>
+</div>
+<div class="sub"><p id="count" aria-live="polite"></p><p>仅供核对，未匹配不代表退团或新增。</p></div>
+<div class="grid head"><div>姓名与编号</div><div>核对项</div><div>基线 / 参照</div><div>本次官网 / 对照</div></div>
+<div id="records"></div>
+<div class="by"><button id="prev">上一页</button><p id="page"></p><button id="next">下一页</button></div>
+<footer>只读报告 · 统计卡按官网记录计，列表按差异项计，一个成员可出现多次。点击姓名访问当前官网，内容可能与快照不同。<br>
+来源：<a href="https://www.snh48.com/member_list.html" target="_blank" rel="noreferrer">SNH48.com</a> · <a href="https://h5.48.cn/resource/json/allmembers_0.jsonp" target="_blank" rel="noreferrer">公开名册</a></footer>
+</main>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent), {items,stats}=data;
+function el(parent,tag,text,css=''){
+  const node=document.createElement(tag);
+  node.className=css;
+  node.textContent=text;
+  parent.append(node);
+  return node;
+}
+$('intro').textContent=data.label+' '+data.local+' 条　/　官网 '+data.online+' 条';
+el($('stamp'),'p','获取时间　'+data.fetched);
+if(data.modified) el($('stamp'),'p','文件更新　'+data.modified);
+for(const [label,key] of [['同号同名','matched'],['编号冲突','conflict'],['本地无此号','missing'],['官网同名组','multiple']]){
+  const cell=el($('summary'),'div','');
+  el(cell,'strong',stats[key],key==='conflict'&&stats[key]?'warn':'');
+  el(cell,'small',label);
+}
+let tab='全部',page=0;
+const size=25;
+for(const key of ['group','field']){
+  for(const v of [...new Set(items.map(r=>r[key]))].sort()) if(v) $(key).add(new Option(v,v));
+}
+for(const name of ['全部','编号冲突','本地无此号','官网未匹配','同名多号','字段差异','可见性','官网自查']){
+  const n=items.filter(r=>name==='全部'||r.category===name).length;
+  if(!n&&name!=='全部') continue;
+  const b=el($('tabs'),'button',name+' '+n);
+  b.dataset.tab=name;
+  b.onclick=()=>{tab=name;$('field').value='';refresh()};
+}
+function show(r){
+  const row=el($('records'),'article','','grid'),who=el(row,'div','');
+  if(r.link && /^[0-9]+$/.test(r.link)&&data.label!=='合成示例'){
+    const a=el(who,'a',r.name+' ↗');
+    a.href='https://www.snh48.com/member_details.html?sid='+r.link;
+    a.target='_blank';a.rel='noreferrer';
+  }else el(who,'b',r.name);
+  el(who,'small',r.group+' · SID '+(r.sid||'未填')+(r.id?'\n基线 ID '+r.id:''));
+  const type=el(row,'div','');
+  el(type,'span',r.category,'kind'+(r.category==='编号冲突'?' alert':''));
+  el(type,'p',r.field);
+  for(const [label,val] of [['基线 / 参照',r.before],['本次官网 / 对照',r.after]]){
+    const cell=el(row,'div','','val');
+    el(cell,'span',label);
+    el(cell,'p',val||'（空）');
+  }
+}
+function draw(){
+  const q=$('q').value.trim().toLowerCase();
+  const list=items.filter(r=>(tab==='全部'||r.category===tab)
+    &&['group','field'].every(k=>!$(k).value||r[k]===$(k).value)
+    &&(!q||Object.values(r).some(x=>x.toLowerCase().includes(q))));
+  for(const b of $('tabs').children) b.setAttribute('aria-pressed',b.dataset.tab===tab);
+  $('records').replaceChildren();
+  list.slice(page*size,(page+1)*size).forEach(show);
+  if(!list.length) el($('records'),'article',items.length?'没有符合当前条件的记录':'未发现差异');
+  $('count').textContent='符合条件 '+list.length+' 项';
+  $('prev').disabled=page===0;
+  $('next').disabled=(page+1)*size>=list.length;
+  $('page').textContent='第 '+(page+1)+' / '+Math.max(1,Math.ceil(list.length/size))+' 页';
+}
+function refresh(){page=0;draw()}
+for(const key of ['q','group','field']) $(key).oninput=refresh;
+$('reset').onclick=()=>{for(const k of ['q','group','field'])$(k).value='';tab='全部';refresh()};
+for(const [id,delta] of [['prev',-1],['next',1]]) $(id).onclick=()=>{
+ page+=delta;draw();$('tabs').scrollIntoView()
+};
+draw();
+</script>
+</html>

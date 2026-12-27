@@ -1,0 +1,13 @@
+# Only source files, documentation and synthetic tests belong here.
+*
+!/.gitignore
+!/README.md
+!/member_audit/
+!/member_audit/*.py
+!/member_audit/report.html
+!/tests/
+!/tests/test_*.py
+!/.github/
+!/.github/workflows/
+!/.github/workflows/test.yml
+!/核对成员.command

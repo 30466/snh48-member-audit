@@ -1,0 +1,58 @@
+# SNH48 成员资料核对
+
+抓取 [SNH48 GROUP 官网成员名册](https://www.snh48.com/member_list.html)，和上次快照或本地成员表进行只读比对。报告是单个离线 HTML 文件，可按姓名、SID、团体和字段筛选，也可导出 JSON。
+
+工具独立运行，无需网站、账号系统或审核服务。它不会写回数据库、提交审核、创建成员或判定退团。仓库不附真实名册和数据库。
+
+## 在 Mac 上使用
+
+安装 Python 3.10 或以上版本，双击 **核对成员.command**。也可以在项目目录执行 `bash 核对成员.command`。
+
+| 选项 | 行为 |
+| --- | --- |
+| 1　官网对比上一次快照 | 先找出本地最后修改的官网快照，再采集一次。首次运行只保存基线 |
+| 2　官网对比本地 MySQL | 采集后输入本机库名、只读用户名和 socket，由 MySQL 提示输入密码 |
+| 3　只采集 | 保存经过字段筛选的官网快照 |
+| 4　离线示例 | 用虚构成员体验编号冲突、字段变化和筛选，无需数据库或联网 |
+
+文件按时间放在 `~/Documents/成员资料核对/`。打开报告不需要联网，点击成员姓名会跳到该 SID 当前的官网详情。历史 SID 可能已变更归属。报告首页按记录计数，下面按差异项列出，同一个人可以出现多行。
+
+## 命令行
+
+只使用 Python 标准库。MySQL 比对另需本机 `mysql` 客户端和只读账号。以下命令在项目根目录运行，已有结果不会被覆盖。
+
+```bash
+python3 -m member_audit compare --demo -o reports/demo.html
+
+# 当天只取一次，后续使用已保存快照
+python3 -m member_audit fetch -o reports/today.json
+python3 -m member_audit compare --database sample_archive --user sample_reader \
+  --socket /tmp/mysql.sock --snapshot reports/today.json -o reports/local.html
+
+# 另一天重新采集，对照旧版
+python3 -m member_audit fetch -o reports/later.json
+python3 -m member_audit compare --previous reports/today.json \
+  --snapshot reports/later.json -o reports/changes.html
+```
+
+- 省略 `--snapshot` 会向官网请求一次名册。`--json` 将报告改为结构化数据，请用新的输出文件名。
+- 指定 `--baseline local.json` 可以用本地 JSON 数组替代 MySQL，每条记录使用 [COLUMNS](member_audit/sources.py) 的英文键，缺值保留键并填空字符串。此方式和历史快照模式均无需 MySQL。
+- MySQL 模式使用本机 Unix socket、只读事务和固定字段查询，要求存在 `member_details_zh` 表。若列名不同，先核对 [字段映射](member_audit/sources.py)。请为程序提供仅具备读取所需字段权限的账号。
+- 默认由 mysql 客户端交互式询问密码。自动化时可指定 `--defaults-file` 指向仓库外、权限为 600 的可信 MySQL 客户端配置。切勿把密码写在命令行、脚本或仓库里。
+- 快照和差异报告含成员信息，建议仅在本地保存。报告也可能包含本地独有的资料。公开仓库只跟踪源代码、使用说明和合成测试。
+
+## 怎样看待差异
+
+1. 同一官网 SID 仅对应一条本地记录且姓名一致，才逐字段比较。官网 SID、本地唯一 ID 是两套编号。对比两份官网快照时，旧快照用 SID 作为基线 ID。
+2. 同号异名、本地 SID 重复均归到编号冲突，不继续做该行的资料比较。新 SID 仅提示同名候选。官网同名多号可能来自兼任、移籍或重名，不能据此合并。
+3. 本地标为 YES 但本次找不到 SID 的条目单列。缺页、历史身份变化和未填 SID 都可能导致未匹配。状态码按原值对照。
+4. 字段比较忽略空白、大小写及 HTML 换行，统一部分队伍前缀、身高单位和生日月日格式。另提示官网经历首行明确写有加入日期、却与入团字段不同的情况。经验性规则只作参考，官网空值不应覆盖本地补充。
+5. 名册通过[官网页面脚本](https://www.snh48.com/js/ot_nav_map.js)所用的[公开文件](https://h5.48.cn/resource/json/allmembers_0.jsonp)读取。仅解析 JSON，不执行回调。核对文件更新时间和获取时间，缓存内容可能滞后。来源为 SNH48.com，请尊重官网使用约定，优先复用本地快照。
+
+## 验证
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+测试只用合成记录，无需联网、真实数据库或凭据。若官网结构变化、总数不符、出现重复官网 SID 或本地唯一 ID，程序停止，保留已有报告。请核对来源后再调整读取规则。
