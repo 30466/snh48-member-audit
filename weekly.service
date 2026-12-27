@@ -10,4 +10,4 @@ ExecStart=/bin/bash /opt/snh48-member-audit/每周独立采集.command
 UMask=0077
 Nice=10
 NoNewPrivileges=yes
-TimeoutStartSec=4h
+TimeoutStartSec=48h

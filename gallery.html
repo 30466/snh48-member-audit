@@ -511,7 +511,7 @@
             <h1>{{modes[mode]}}</h1>
             <p id="summary">
               {{data.total}} {{mode==="square"?"张照片":"位成员"}} ·
-              {{mode!=='archive'?'头像、历年公式照与队服照':'本地留存原图需凭口令下载'}}
+              {{mode!=='archive'?'头像、历年公式照与队服照':'本地存档原图 · 每个 IP 每小时可下载 100 张'}}
             </p>
           </div>
           <button v-if="filtered" class="pill" @click="clear">清空筛选</button>
@@ -594,9 +594,9 @@
           </p>
         </div>
         <div v-if="mode==='square'" class="grid" id="square">
-          <a
+          <component :is="m.photo.url?'a':'button'" @click="!m.photo.url&&ask(m.photo.key)"
             v-for="m in data.items"
-            :key="m.id+m.photo.url"
+            :key="m.id+ m.photo.preview"
             class="card"
             :href="m.photo.url"
             target="_blank"
@@ -605,18 +605,18 @@
             <div class="tile">
               <span>{{m.name[0]}}</span
               ><img
-                :src="m.photo.url"
+                :src="m.photo.url||m.photo.preview"
                 loading="lazy"
                 @error="$event.target.hidden=true"
                 :alt="m.name"
-              /><em>{{m.photo.source}}</em>
+              /><em>{{m.photo.url?m.photo.source:"失效存档 · 下载"}}</em>
             </div>
             <div class="spread">
               <b>{{m.name}}</b><small>{{m.photo.type}} {{m.photo.pose}}</small>
             </div>
             <p>{{m.photo.year}} {{m.photo.brand}} {{m.photo.unit}}</p>
             <p v-if="m.photo.edition">{{m.photo.edition}}</p>
-          </a>
+          </component>
         </div>
         <div v-else id="cards" class="grid">
           <button
@@ -683,7 +683,7 @@
             rel="noreferrer"
             @click="!p.url&&ask(p.key)"
             ><div class="tile">
-              <img v-if="p.url" :src="p.url" loading="lazy" /><em
+              <img :src="p.url||p.preview" loading="lazy" /><em
                 >{{p.url?(p.source||'原库收录'):states[p.state]}}</em
               >
             </div>
@@ -691,7 +691,7 @@
               <b
                 >{{p.year||""}} {{category==='头像' &&
                 p.kind==='portrait_history'?'历史头像':labels[p.kind]}}</b
-              ><small>{{p.url?'查看原图 ↗':'口令下载'}}</small>
+              ><small>{{p.url?'查看原图 ↗':'下载存档'}}</small>
             </div></component
           >
         </div>
@@ -701,15 +701,9 @@
           <h2>下载留存原图</h2>
           <button @click="prompt.close()">关闭</button>
         </div>
-        <p>{{data.contact}}</p>
-        <p>每个 IP 每小时最多 50 张，口令错误 5 次后暂停。</p>
+        <p>每个 IP 在滚动 60 分钟内可下载 100 张存档原图。浏览预览和查看来源站原图不计次数。</p>
         <form @submit.prevent="download">
-          <input
-            type="password"
-            v-model="password"
-            placeholder="下载口令"
-            required
-          /><button class="confirm">下载</button>
+          <button class="confirm">下载</button>
         </form>
         <p>{{message}}</p>
       </dialog>

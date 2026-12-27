@@ -1,3 +1,4 @@
+import { capture } from "./history.ts";
 import fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -14,7 +15,7 @@ import {
   store,
   fly,
 } from "./db.ts";
-import { observe, opt } from "./photos.ts";
+import { opt } from "./photos.ts";
 export const fields =
   "唯一ID 姓名 口袋ID 期数 昵称 缩写 身高 出生地 爱好 星座 入团时间 所属团体 所属队伍 生日 创建时间 更新时间 状态 官网 状态码 经历 口号 SID 头像 全身照 历史队服照 历史公式照 出生日期 退团时间 拼音 特长 血型".split(
     " ",
@@ -75,27 +76,29 @@ export function archive(config: string, db: string, label: string) {
       slots: links.length,
     }),
   );
-  sql(
-    "START TRANSACTION;" +
-      insert("source_exports", "source_label captured_at manifest_sha", [
-        [label, at, digest],
-      ]) +
-      "SET @e=LAST_INSERT_ID();" +
-      insert(
-        "source_export_members",
-        "export_id source_member_id profile",
-        members,
-        "@e,",
-      ) +
-      insert(
-        "source_export_images",
-        "export_id source_member_id kind position_no source_url",
-        links,
-        "@e,",
-      ) +
-      "COMMIT;",
+  const exportId = Number(
+    sql(
+      "START TRANSACTION;" +
+        insert("source_exports", "source_label captured_at manifest_sha", [
+          [label, at, digest],
+        ]) +
+        "SET @e=LAST_INSERT_ID();" +
+        insert(
+          "source_export_members",
+          "export_id source_member_id profile",
+          members,
+          "@e,",
+        ) +
+        insert(
+          "source_export_images",
+          "export_id source_member_id kind position_no source_url",
+          links,
+          "@e,",
+        ) +
+        "COMMIT;SELECT @e;",
+    ),
   );
-  return { dir, urls: links.map((l) => l[3]) };
+  return { dir, exportId, urls: links.map((l) => l[3]) };
 }
 export async function partner() {
   const folder =
@@ -257,7 +260,7 @@ export async function partner() {
     local("ALTER USER " + account + " ACCOUNT LOCK");
   }
   if (process.argv.includes("--images"))
-    await observe(exportData.dir, exportData.urls);
+    await capture(exportData.dir, exportData.urls, exportData.exportId);
   save("complete");
   console.log(folder);
 }

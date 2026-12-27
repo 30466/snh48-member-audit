@@ -1,4 +1,5 @@
-import {unionCatalog} from "./union.ts"
+import { capture } from "./history.ts";
+import { unionCatalog } from "./union.ts";
 import { checkpoint } from "./checkpoint.ts";
 import { profiles } from "./profiles.ts";
 import { roster } from "./photos.ts";
@@ -8,13 +9,15 @@ import { homedir } from "node:os";
 import { store, sql, insert, validate } from "./db.ts";
 import { archive, partner } from "./partner.ts";
 import { fans } from "./fans.ts";
-import { official, observe, opt } from "./photos.ts";
+import { official, opt } from "./photos.ts";
 import { apply, build } from "./identity.ts";
 import { recheck, seed } from "./library.ts";
 process.umask(0o077);
 const job = process.argv[2];
 async function main() {
   switch (job) {
+    case "retired":
+      return (await import("./history.ts")).retired();
     case "profiles":
       return profiles(await roster());
     case "checkpoint":
@@ -35,18 +38,18 @@ async function main() {
     case "partner":
       return partner();
     case "source": {
-      const { dir, urls } = archive(
+      const { dir, urls, exportId } = archive(
         opt("--config") || homedir() + "/.config/cp-atlas/local.cnf",
         opt("--database") || "cp_local",
         opt("--label") || "cp_local",
       );
-      if (process.argv.includes("--images")) await observe(dir, urls);
+      if (process.argv.includes("--images")) await capture(dir, urls, exportId);
       break;
     }
     case "seed":
       return seed(process.argv[3] || "local/original");
     case "mapping":
-      build();
+      console.log("待复核", build().pending?.length);
       break;
     case "import":
       apply(build(), JSON.parse(fs.readFileSync(process.argv[3], "utf8")));
@@ -70,8 +73,31 @@ async function main() {
         if (!b) throw Error("不能发布部分批次");
         await recheck(b);
       }
-      const people = unionCatalog();
-      if (!people.length) throw Error("空目录");
+      const people = await unionCatalog();
+      const photos = people.flatMap((m) => m.photos);
+      if (!photos.length) throw Error("空目录");
+      const previous = fs.existsSync("local/catalog.json")
+        ? JSON.parse(fs.readFileSync("local/catalog.json", "utf8")).flatMap(
+            (m: any) => m.photos,
+          )
+        : [];
+      const hashes = new Set(previous.map((p: any) => p.sha));
+      console.log(
+        "成员",
+        people.length,
+        "照片",
+        photos.length,
+        "新增文件",
+        new Set(photos.filter((p) => !hashes.has(p.sha)).map((p) => p.sha))
+          .size,
+        "存档",
+        photos.filter((p) => !p.url).length,
+      );
+      if (
+        process.argv.includes("--weekly") &&
+        photos.length < previous.length * 0.8
+      )
+        throw Error("数量骤降，保留上一版，请复核");
       store("local/catalog.json", JSON.stringify(people));
       break;
     }

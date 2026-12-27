@@ -12,7 +12,7 @@
 4. 粉丝站使用 fan_catalogs、fan_members、fan_identities、fan_versions、fan_editions、fan_slots、fan_downloads。只解析公开数据，不执行远端 JS。node src/jobs.ts fans --verify local/fans/索引哈希 可逐项对照本机已保存目录。
 5. source_exports、source_export_members、source_export_images 保留每次原库资料及图片地址。失败的下载也保留观察结果。
 6. 三源入库后运行 node src/jobs.ts mapping，或重启核对服务。identity_links 的规则 3 为 TS 实现，按原库批次、官网批次、粉丝目录、规则版本查询。历史规则 1 和 2 保留。姓名转换、编号和历史号共同判断，冲突、单独同名不自动关联。R 是原库唯一ID，O 是官网 SID，F 是粉丝主号。口袋 ID 仅作复核依据。
-7. identity_decisions 保存确认时间、入库时间、来源及目标签名、备注和上一条记录。来源及目标编号、规范名与原库口袋号仍一致才复用。local/identity-union.json 保存当前批次所有来源的最终归属，尚未确认的独立保留。核对页为启动时的批次，刷新采集后请重启服务。当前公开相册仍沿用原有展示规则，不自动公开粉丝内容。
+7. identity_decisions 保存确认时间、入库时间、来源及目标签名、备注和上一条记录。来源及目标编号、规范名与原库口袋号仍一致才复用。local/identity-union.json 保存当前批次所有来源的最终归属，尚未确认的独立保留。核对页为启动时的批次，刷新采集后请重启服务。相册重建时合并三源已验证照片。
 
 ## 合作者备份
 
@@ -30,4 +30,14 @@
 
 2026-12-28（北京时间）首次完成三源核对。规则 4，来源批次 2/1/1，共 2650 条来源键、960 个独立归属。identity_decisions 的 confirmed_at 存 UTC，保留全部更正；mapping-baseline.json 只导出各来源编号、最终归属及最新人工确认时间。完整数据库、资料原文和照片留在本机。
 
-每隔 2 至 6 个月重新采集后重启核对台，查看「新增与变化」。identity_checkpoints 对比编号、规范姓名、口袋号、规则归属及最终归属，照片更新不会触发复核。消失的记录保留历史。人工确认沿用原有校验。整轮复核结束后再执行 node src/jobs.ts checkpoint --confirmed 追加基线，并检查导出的映射差异。该命令不在每周任务内。
+每周采集，可每隔 2 至 6 个月重启核对台集中处理变化，查看「新增与变化」。identity_checkpoints 对比编号、规范姓名、口袋号、规则归属及最终归属，照片更新不会触发复核。消失的记录保留历史。人工确认沿用原有校验。整轮复核结束后再执行 node src/jobs.ts checkpoint --confirmed 追加基线，并检查导出的映射差异。该命令不在每周任务内。
+
+## V12 历史观察
+
+在已安装的图库执行 node src/jobs.ts migrate 后，用本机管理账号补充权限。新建库由 setup 自动授权。
+
+```sql
+GRANT SELECT, INSERT ON snh48_photos.archive_observations TO 'snh48_photos_writer'@'localhost';
+```
+
+archive_observations 按 export_id 关联合作者的来源批次，空编号表示独立复查历史地址。官网仍用 captured_photos，粉丝站仍用 fan_downloads。旧的 original_photos 和 link_checks 继续参与索引。采集时间为 UTC。老版本从未成功保存过的文件无法凭地址恢复。生成网站索引前需要同时具备历史库、最新确认映射和图片文件。具体流程见[每周采集](COLLECTION.md)。

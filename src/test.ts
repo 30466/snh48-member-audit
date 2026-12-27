@@ -1,3 +1,4 @@
+import { unionCatalog } from "./union.ts";
 import { pending, signatures } from "./checkpoint.ts";
 import { profiles } from "./profiles.ts";
 import test from "node:test";
@@ -136,6 +137,28 @@ test(
         assert.equal(build(false, q).saved.F3.target, "R1");
         assert.equal((await post(app, url)).status, 409);
         assert.equal(q("SELECT COUNT(*) FROM identity_decisions"), "1");
+        fs.writeFileSync("mapping-baseline.json", '{"mapping":{}}');
+        q(`
+ INSERT INTO photo_files VALUES (REPEAT('a',64),'jpg',123,DEFAULT),(REPEAT('b',64),'jpg',123,DEFAULT),(REPEAT('c',64),'jpg',123,DEFAULT);
+ INSERT INTO source_export_images VALUES(1,1,'avatar',1,'https://source.48.cn/a.jpg');
+ INSERT INTO archive_observations(export_id,source_url,observed_at,fetch_status,file_sha) VALUES(1,'https://source.48.cn/a.jpg',NOW(),'ok',REPEAT('a',64));
+ INSERT INTO captured_photos VALUES(1,'2','avatar',1,'https://source.48.cn/b.jpg','ok',NOW(),REPEAT('b',64));
+ INSERT INTO photo_batches(manifest_sha,fetched_at) VALUES(REPEAT('d',64),NOW());
+ INSERT INTO batch_members VALUES(2,'2','甲','SNH',NULL,'missing_sid');
+ INSERT INTO fan_versions VALUES(1,'v',2022);
+ INSERT INTO fan_editions VALUES(1,3,'v','T',NULL);
+ INSERT INTO fan_slots VALUES(1,3,'v','T','DTM','image/a.jpg'),(1,3,'v','T','DFA','image/c.jpg');
+ INSERT INTO fan_downloads(source_path,observed_at,fetch_status,file_sha) VALUES('image/a.jpg',NOW(),'ok',REPEAT('a',64)),('image/c.jpg',NOW(),'ok',REPEAT('c',64));
+ INSERT INTO fan_catalogs(manifest,source_url) VALUES(REPEAT('f',64),'test');
+ INSERT INTO fan_members VALUES(2,3,'甲','Jia',NULL);
+ INSERT INTO source_exports(source_label,captured_at,manifest_sha) VALUES('next',NOW(),REPEAT('e',64));
+ INSERT INTO source_export_members VALUES(2,1,JSON_OBJECT('姓名','甲','SID','1'));`);
+        const photos = (await unionCatalog(q)).flatMap((m) => m.photos);
+        assert.equal(photos.length, 3);
+        assert.equal(
+          photos.find((p) => p.sha === "a".repeat(64)).variants[0].source,
+          "粉丝站",
+        );
       } finally {
         process.chdir(original);
         fs.rmSync(folder, { recursive: true, force: true });

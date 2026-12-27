@@ -45,3 +45,7 @@
 !/src/*.html
 !/db/migration/V11__profiles_and_checkpoint.sql
 !/mapping-baseline.json
+!/db/migration/V12__archive_observations.sql
+!/WEBSITE.md
+!/COLLECTION.md
+!/REVIEW.md

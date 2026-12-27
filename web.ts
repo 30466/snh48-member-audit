@@ -67,8 +67,7 @@ createApp({
     const data = ref<any>({ options: {} }),
       member = ref<any>({}),
       error = ref(""),
-      message = ref(""),
-      password = ref("");
+      message = ref("");
     const detail = ref<HTMLDialogElement>(),
       prompt = ref<HTMLDialogElement>();
     let seq = 0,
@@ -157,22 +156,22 @@ createApp({
     }
     function ask(k: string) {
       key = k;
-      message.value = password.value = "";
+      message.value = "";
       prompt.value?.showModal();
     }
     async function download() {
       const r = await fetch("/api/archive/" + key, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: password.value }),
+        body: "{}",
       });
-      password.value = "";
+
       if (!r.ok) {
         message.value =
           r.status === 403
-            ? "口令不正确"
+            ? "请在本站下载"
             : r.status === 429
-              ? "已达限额，请稍后再试"
+              ? "已达每小时 100 张限额，请稍后再试"
               : "文件不可用";
         return;
       }
@@ -209,7 +208,7 @@ createApp({
       member,
       error,
       message,
-      password,
+
       detail,
       prompt,
       filtered,

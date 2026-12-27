@@ -116,9 +116,20 @@ export async function photo(url: string, old?: any): Promise<any> {
       if (old.modified) headers["If-Modified-Since"] = old.modified;
     }
   }
+  const disk = fs.statfsSync("local");
+  if (disk.bavail * disk.bsize < 5 * 1024 ** 3)
+    throw Error("可用空间低于 5 GiB");
   let result;
   try {
-    result = await get(target, headers);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        result = await get(target, headers);
+        if (![500, 502, 504].includes(result.r.status) || attempt >= 1) break;
+      } catch (e) {
+        if (attempt >= 1 || String(e).includes("暂停")) throw e;
+      }
+      await wait(1500);
+    }
     const loc = result.r.headers.get("location") || "";
     if (
       target.startsWith("https://pic1.imgdb.cn/") &&
@@ -170,6 +181,12 @@ export async function observe(dir: string, urls: string[]) {
     fs.appendFileSync(dir + "/observations.jsonl", JSON.stringify(r) + "\n");
     await wait(160);
   }
+  console.log(
+    "链接检查",
+    rows.length,
+    "成功",
+    rows.filter((r) => r.status === "ok").length,
+  );
   return rows;
 }
 export async function roster() {

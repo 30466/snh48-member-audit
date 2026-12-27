@@ -9,16 +9,10 @@ import { bodyLimit } from "hono/body-limit";
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { DatabaseSync } from "node:sqlite";
-import {
-  readFileSync,
-  statSync,
-  existsSync,
-  writeFileSync,
-  mkdirSync,
-} from "node:fs";
-import { homedir } from "node:os";
+import { readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { timingSafeEqual, createHash, randomBytes } from "node:crypto";
+import { isIP } from "node:net";
+import { createHash } from "node:crypto";
 
 type Photo = {
   variants?: Variant[];
@@ -84,7 +78,13 @@ function index(raw: Person[]) {
       .map((p) => {
         const kind = p.kind;
         const url = p.state === "live" ? p.url : live.get(p.sha);
-        if (!url) files.set(p.sha, p.path);
+        if (
+          !url &&
+          ["missing", "changed"].includes(p.state) &&
+          /^[a-f0-9]{64}$/.test(p.sha) &&
+          p.path
+        )
+          files.set(p.sha, p.path);
         return {
           variants: [p, ...(p.variants || [])].map((v) => ({
             ...metadata({
@@ -99,6 +99,7 @@ function index(raw: Person[]) {
           state: url ? "live" : p.state,
           url,
           key: url ? null : p.sha,
+          preview: url || "/api/preview/" + p.sha,
           day: p.day,
           source: p.source,
           year: p.year,
@@ -115,7 +116,7 @@ function index(raw: Person[]) {
   });
   return { people, files };
 }
-export function createApp(root: string, password: string) {
+export function createApp(root: string) {
   const app = new Hono();
   const db = new DatabaseSync(join(root, "quota.sqlite"));
   db.exec(
@@ -134,12 +135,13 @@ export function createApp(root: string, password: string) {
   }
   app.use("*", async (c, next) => {
     await next();
-    c.header("Cache-Control", "no-store");
+    if (!c.res.headers.has("Cache-Control"))
+      c.header("Cache-Control", "no-store");
     c.header("Referrer-Policy", "no-referrer");
     c.header("X-Content-Type-Options", "nosniff");
     c.header(
       "Content-Security-Policy",
-      "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
   });
   app.get("/", (c) => c.html(readFileSync("gallery.html", "utf8")));
@@ -149,13 +151,16 @@ export function createApp(root: string, password: string) {
     }),
   );
   app.get("/api/gallery", (c) => {
-    const { people } = current(),
+    const { people, files: currentFiles } = current(),
       q = c.req.query(),
       live = q.mode !== "archive";
     const list = people
       .map((m) => ({
         ...m,
-        photos: m.photos.filter((p) => (p.state === "live") === live),
+        photos: m.photos.filter(
+          (p) =>
+            (live && p.state === "live") || (p.key && currentFiles.has(p.key)),
+        ),
       }))
       .filter((m) => m.photos.length);
     const keys = Object.keys(people[0]?.values || {});
@@ -278,7 +283,8 @@ export function createApp(root: string, password: string) {
           group: m.values.group,
           count: m.photos.length,
           cover:
-            m.photos.find((p) => p.kind === "avatar")?.url ?? m.photos[0].url,
+            m.photos.find((p) => p.kind === "avatar")?.preview ??
+            m.photos[0].preview,
           photos: q.id ? m.photos : undefined,
         }));
     return c.json({
@@ -288,7 +294,16 @@ export function createApp(root: string, password: string) {
       pages,
       page,
       options,
-      contact: process.env.PHOTO_CONTACT || "请联系站点管理员获取口令",
+    });
+  });
+  app.get("/api/preview/:key", (c) => {
+    const key = c.req.param("key");
+    if (!current().files.has(key)) return c.notFound();
+    const path = join(root, "previews", key + ".webp");
+    if (!existsSync(path)) return c.notFound();
+    return c.body(readFileSync(path), 200, {
+      "Content-Type": "image/webp",
+      "Cache-Control": "public, max-age=86400",
     });
   });
   app.post("/api/archive/:key", bodyLimit({ maxSize: 1024 }), async (c) => {
@@ -296,7 +311,6 @@ export function createApp(root: string, password: string) {
       path = current().files.get(key);
     if (
       !path ||
-      !password ||
       path !==
         "images/" + key.slice(0, 2) + "/" + key + "." + path.split(".").pop() ||
       !/^images\/[0-9a-f]{2}\/[0-9a-f]{64}\.(png|jpg|webp)$/.test(path)
@@ -309,31 +323,38 @@ export function createApp(root: string, password: string) {
       !c.req.header("content-type")?.startsWith("application/json")
     )
       return c.body(null, 403);
-    const value = (await c.req.json<{ password?: string }>().catch(() => null))
-      ?.password;
-    const ip = c.env ? getConnInfo(c).remote.address : "test";
-    const digest = (s: string) => createHash("sha256").update(s).digest();
-    const ok =
-      typeof value === "string" &&
-      timingSafeEqual(digest(value), digest(password));
+    const peer = c.env ? getConnInfo(c).remote.address : "test";
+    const client = c.req.header("x-real-ip");
+    const ip =
+      process.env.PHOTO_TRUST_PROXY === "1" &&
+      ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer || "") &&
+      client &&
+      isIP(client)
+        ? client
+        : peer || "unknown";
     const now = Math.floor(Date.now() / 1000);
-    db.prepare("DELETE FROM access WHERE at<=?").run(now - 3600);
-    const counts = db
-      .prepare(
-        "SELECT success,count(*) n FROM access WHERE ip=? GROUP BY success",
-      )
-      .all(ip || "unknown");
-    if (counts.some((r) => Number(r.n) >= (r.success ? 50 : 5)))
-      return c.body(null, 429);
-    db.prepare("INSERT INTO access VALUES(?,?,?)").run(
-      ip || "unknown",
-      now,
-      Number(ok),
-    );
-    if (!ok) return c.body(null, 403);
-    const file = readFileSync(join(root, path));
-    if (createHash("sha256").update(file).digest("hex") !== key)
-      return c.notFound();
+    const target = join(root, path);
+    if (!existsSync(target)) return c.notFound();
+    db.exec("BEGIN IMMEDIATE");
+    let file: Buffer<ArrayBuffer>;
+    try {
+      db.prepare("DELETE FROM access WHERE at<=?").run(now - 3600);
+      const count = db
+        .prepare(
+          "SELECT COUNT(*) n, MIN(at) oldest FROM access WHERE ip=? AND success=1",
+        )
+        .get(ip)!;
+      if (Number(count.n) >= 100) {
+        c.header("Retry-After", String(Number(count.oldest) + 3600 - now));
+        return c.body(null, 429);
+      }
+      file = readFileSync(target);
+      if (createHash("sha256").update(file).digest("hex") !== key)
+        return c.notFound();
+      db.prepare("INSERT INTO access VALUES(?,?,1)").run(ip, now);
+    } finally {
+      db.exec("COMMIT");
+    }
     return c.body(file, 200, {
       "Content-Type": "application/octet-stream",
       "Content-Disposition":
@@ -343,17 +364,8 @@ export function createApp(root: string, password: string) {
   return app;
 }
 if (import.meta.main) {
-  const cfg = join(homedir(), ".config/snh48-member-audit"),
-    file = join(cfg, "download.key");
-  mkdirSync(cfg, { recursive: true, mode: 0o700 });
-  if (!existsSync(file))
-    writeFileSync(file, randomBytes(24).toString("base64url"), {
-      mode: 0o600,
-      flag: "wx",
-    });
-  if (statSync(file).mode & 63) throw Error("口令文件权限需为 600");
   serve({
-    fetch: createApp("local", readFileSync(file, "utf8").trim()).fetch,
+    fetch: createApp("local").fetch,
     hostname: "127.0.0.1",
     port: Number(process.env.PORT || 18808),
   });

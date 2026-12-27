@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { createApp } from "./server.ts";
 
-test("联动、历史头像、失效文件、口令和限额", async (t) => {
+test("联动、历史头像、失效文件、预览和限额", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "photo-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const key = createHash("sha256").update("test").digest("hex");
@@ -38,25 +38,31 @@ test("联动、历史头像、失效文件、口令和限额", async (t) => {
       { id: 3, name: "丙", group: "SNH48", team: "X", photos },
     ]),
   );
-  const app = createApp(root, "demo");
+  const app = createApp(root);
   const r = (await (
     await app.request("/api/gallery?group=CGT48&id=1")
   ).json()) as any;
   assert.deepEqual(r.options.team, ["CII"]);
   assert.deepEqual(
     r.items[0].photos.map((p: any) => p.kind),
-    ["avatar", "avatar", "portrait_history", "full_body"],
+    ["avatar", "avatar", "portrait_history", "full_body", "full_body"],
   );
   assert.equal(r.items[0].cover, "https://example.org/a");
-  const post = (password: string) =>
+  const post = () =>
     app.request("/api/archive/" + key, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      headers: { "content-type": "application/json" },
+      body: "{}",
     });
-  assert.equal((await post("bad")).status, 403);
-  for (let i = 0; i < 50; i++) assert.equal((await post("demo")).status, 200);
-  assert.equal((await post("demo")).status, 429);
+  for (const mode of ["square", "archive"]) {
+    const result: any = await (
+      await app.request("/api/gallery?mode=" + mode)
+    ).json();
+    assert.equal(result.total, mode === "square" ? 15 : 3);
+  }
+  for (let i = 0; i < 100; i++) assert.equal((await post()).status, 200);
+  assert.equal((await post()).status, 429);
+  assert.equal((await app.request("/api/gallery")).status, 200);
 });
 
 test("分页跳转、边界和三源直链", async (t) => {
@@ -81,7 +87,7 @@ test("分页跳转、边界和三源直链", async (t) => {
       })),
     ),
   );
-  const app = createApp(root, "demo");
+  const app = createApp(root);
   for (const [input, page, id] of [
     [2, 2, 20],
     [99, 3, 40],
@@ -135,7 +141,7 @@ test("照片广场多选、跨源版本复用和历史队伍联动", async (t) =
       },
     ]),
   );
-  const app = createApp(root, "demo");
+  const app = createApp(root);
   const query = async (args: Record<string, string>) =>
     (await (
       await app.request(
@@ -159,4 +165,72 @@ test("照片广场多选、跨源版本复用和历史队伍联动", async (t) =
     (await query({ era: "2023", source: "粉丝站" })).items[0].photo.url,
     "https://example.org/2023",
   );
+});
+
+import { choose, latest, preview } from "./src/history.ts";
+import sharp from "sharp";
+test("同址换图、跨站可用、暂时失败、恢复与删除", () => {
+  const logs = [
+    { url: "a", time: "1", sha: "old", status: "ok" },
+    { url: "a", time: "2", sha: "new", status: "ok" },
+    { url: "b", time: "2", sha: "old", status: "ok" },
+  ];
+  assert.equal(choose("old", ["a"], latest(logs))?.state, "changed");
+  assert.equal(choose("old", ["a", "b"], latest(logs))?.url, "b");
+  for (const status of ["network", "invalid", "500"])
+    assert.equal(
+      choose("old", ["b"], latest([...logs, { url: "b", time: "3", status }])),
+      undefined,
+    );
+  for (const status of ["404", "410"])
+    assert.equal(
+      choose("old", ["b"], latest([...logs, { url: "b", time: "3", status }]))
+        ?.state,
+      "missing",
+    );
+  assert.equal(
+    choose(
+      "old",
+      ["a"],
+      latest([...logs, { url: "a", time: "3", sha: "old", status: "ok" }]),
+    )?.url,
+    "a",
+  );
+});
+test("仅存档生成缩略图，缺文件不展示，预览不扣限额", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "thumb-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = await sharp({
+    create: { width: 500, height: 600, channels: 3, background: "white" },
+  })
+    .webp()
+    .toBuffer();
+  const sha = createHash("sha256").update(file).digest("hex");
+  const path = "images/" + sha.slice(0, 2) + "/" + sha + ".webp";
+  assert.equal(await preview(root, sha, path), false);
+  mkdirSync(join(root, "images", sha.slice(0, 2)), { recursive: true });
+  writeFileSync(join(root, path), file);
+  assert.equal(await preview(root, sha, path), true);
+  writeFileSync(
+    join(root, "catalog.json"),
+    JSON.stringify([
+      {
+        id: 1,
+        name: "甲",
+        photos: [{ sha, path, state: "changed", kind: "avatar", url: null }],
+      },
+    ]),
+  );
+  const app = createApp(root);
+  for (let i = 0; i < 101; i++) {
+    const r = await app.request("/api/preview/" + sha);
+    assert.equal(r.status, 200);
+    assert.ok((await r.arrayBuffer()).byteLength < file.length);
+  }
+  const r = await app.request("/api/archive/" + sha, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  assert.deepEqual(Buffer.from(await r.arrayBuffer()), file);
 });

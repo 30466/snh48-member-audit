@@ -194,14 +194,36 @@ export async function fans() {
   )
     .split("\n")
     .filter(Boolean);
-  const paths = [...new Set([...priority, ...rest])];
+  const due = process.argv.includes("--weekly")
+    ? sql(
+        "SELECT source_path FROM fan_slots GROUP BY source_path HAVING NOT EXISTS (SELECT 1 FROM fan_downloads d WHERE d.source_path=fan_slots.source_path AND observed_at>=UTC_TIMESTAMP()-INTERVAL 6 DAY) ORDER BY source_path",
+      )
+        .split("\n")
+        .filter(Boolean)
+    : [];
+  const paths = [...new Set([...priority, ...rest, ...due])];
+  const cacheFile = "local/fans/validators.json";
+  const cache = JSON.parse(
+    fs.existsSync(cacheFile) ? fs.readFileSync(cacheFile, "utf8") : "{}",
+  );
+  let good = 0;
   let i = 0;
   for (const path of paths.slice(0, Number(opt("--limit")) || paths.length)) {
     if (!/^image\/[\w./-]+$/.test(path) || path.includes(".."))
       throw Error("地址无效");
     const disk = fs.statfsSync("local");
     if (disk.bavail * disk.bsize < 5 * 1024 ** 3) throw Error("空间不足");
-    const r = await photo(base + path);
+    const r = await photo(base + path, cache[path]);
+    if (r.sha256) {
+      good++;
+      cache[path] = {
+        sha256: r.sha256,
+        ext: r.ext,
+        etag: r.etag,
+        modified: r.modified,
+      };
+    }
+    if (i % 500 === 499) store(cacheFile, JSON.stringify(cache));
     sql(
       "START TRANSACTION;" +
         files([r]) +
@@ -215,4 +237,6 @@ export async function fans() {
     if (++i % 100 === 0) console.log(i, paths.length);
     await wait(r.status === "network" ? 8000 : 1100);
   }
+  store(cacheFile, JSON.stringify(cache));
+  console.log("粉丝站检查", i, "成功", good);
 }
