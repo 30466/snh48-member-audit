@@ -16,6 +16,8 @@
 
 ## 合作者备份
 
+当前源库已通过 SHOW TABLES 确认有 14 张业务表，包含 member_details_zh、user_cps、cp_comments 和 users。旧 SQL 备份仅作历史参考。配置时先用 SELECT DATABASE() 核对当前库名，再用 SHOW COLUMNS FROM member_details_zh 检查采集字段。表名一致不能证明列和行数相同。实际库名保存在私有配置中，本机可查 local/合作者远程库说明.md。
+
 采集合作者原库.command 读取配置目录的 source.database（库名）和 source.cnf（MySQL client 配置）。默认在终端手动输入密码。仅已单独配置无人值守只读账号后才在配置目录放置 unattended 标记。通过 TLS 运行 mysqldump，保留完整 SQL 和校验信息在 ~/.local/share/snh48-member-audit/partner。不会向远端执行迁移或写入。
 
 原版 14 表校验后恢复至全新本机 auditraw 库。另建 auditwork 库，核对表行数后按 CP 迁移目录及 ~/.config/cp-atlas/private-migrations 中的私有 V1.1 升级。只读取原始副本成员。临时用户会锁定并保留为视图定义者。需要本机管理员，可设置 restore-admin.cnf。默认迁移路径 ../CP-H5/db/migration，可用 --migrations 指定。备份及两个本机库均保留，定期检查磁盘余量。
