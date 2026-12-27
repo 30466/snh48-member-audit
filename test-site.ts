@@ -16,6 +16,8 @@ test("联动、历史头像、失效文件、口令和限额", async (t) => {
   const photos = [
     { kind: "avatar", state: "live", sha: "a", url: "https://example.org/a" },
     { kind: "avatar", state: "live", sha: "b", url: "https://example.org/b" },
+    { kind: "portrait_history", state: "live", sha: "c", url: "https://example.org/c" },
+    { kind: "full_body", state: "live", sha: "d", url: "https://example.org/d" },
     { kind: "full_body", state: "missing", sha: key, path },
   ];
   writeFileSync(
@@ -33,8 +35,9 @@ test("联动、历史头像、失效文件、口令和限额", async (t) => {
   assert.deepEqual(r.options.team, ["CII"]);
   assert.deepEqual(
     r.items[0].photos.map((p: any) => p.kind),
-    ["avatar", "old_avatar"],
+    ["avatar", "full_body"],
   );
+  assert.equal(r.items[0].cover, "https://example.org/a");
   const post = (password: string) =>
     app.request("/api/archive/" + key, {
       method: "POST",

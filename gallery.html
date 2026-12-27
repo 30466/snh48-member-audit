@@ -403,7 +403,7 @@
             <h1>{{modes[mode]}}</h1>
             <p id="summary">
               {{data.total}} 位成员 ·
-              {{mode==='live'?'头像展示最新版本，历次头像单独保留':'本地留存原图需凭口令下载'}}
+              {{mode==='live'?'当前头像与队服照':'本地留存原图需凭口令下载'}}
             </p>
           </div>
           <button v-if="filtered" class="pill" @click="clear">清空筛选</button>
@@ -475,7 +475,6 @@
           <h2>{{member.name}}　·　{{member.group}}</h2>
           <button id="close" @click="detail.close()">×</button>
         </div>
-        <p>历次头像按来源存档，尚未核实公式照发布年月。</p>
         <div class="grid">
           <component
             v-for="p in member.photos"

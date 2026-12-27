@@ -17,10 +17,8 @@ createApp({
     };
     const labels = {
       avatar: "头像",
-      old_avatar: "历次头像",
-      full_body: "全身照",
-      portrait_history: "历史公式照",
-      uniform_history: "历史队服",
+      full_body: "队服照",
+      uniform_history: "队服照",
     };
     const modes = { live: "成员相册", archive: "失效存档" },
       states = {

@@ -61,10 +61,12 @@ function index(raw: Person[]) {
   );
   const files = new Map<string, string>();
   const people = raw.map((m) => {
-    let portrait = false;
-    const photos = m.photos.map((p) => {
-      const kind = p.kind === "avatar" && portrait ? "old_avatar" : p.kind;
-      if (p.kind === "avatar") portrait = true;
+    const avatar = m.photos.find((p) => p.kind === "avatar" && live.has(p.sha))
+      ?? m.photos.find((p) => p.kind === "avatar");
+    const photos = m.photos.filter((p) =>
+      p === avatar || p.kind === "full_body" || p.kind === "uniform_history"
+    ).map((p) => {
+      const kind = p.kind;
       const url = live.get(p.sha);
       if (!url) files.set(p.sha, p.path);
       return {
