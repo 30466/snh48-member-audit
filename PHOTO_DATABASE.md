@@ -141,3 +141,18 @@ V7 的 source_exports、source_export_members、source_export_images 分别保�
 1. 三个来源独立完成下载、失败清单、校验与备份恢复演练。
 2. 再核对繁简体、旧名、同名与历史 SID。处理冲突时保留原始署名和各来源记录，无法可靠判断的交给维护者复核。
 3. 确认映射和展示授权后再发布。CP 退役旧图片表、字段前需切断旧接口的回退依赖，使用单独的 CP Flyway 迁移，仅适用于自管副本，不修改合作方库。
+
+## 三源成员核对（V8、V9）
+
+在独立图库中运行，使用已入库的最新原库快照、官网批次、粉丝目录。未入库的下载目录不参与。给本地采集账户授予 identity_links 的 SELECT、INSERT 权限。只写映射，图库发布及 CP 不变。
+
+```sh
+python3 -m venv local/mapenv
+local/mapenv/bin/pip install opencc-python-reimplemented==0.1.7
+python3 -m member_audit.photo_db migrate
+local/mapenv/bin/python -m member_audit.identity
+```
+
+打开 local/三源成员核对.html。按 export_id、batch_id、catalog_id 和 rule_version 一起查询 identity_links。每条外部记录最多关联一条原库记录。原库唯一ID是快照内的引用，口袋ID单列展示，不用于比较。官网使用 sid，粉丝站使用 fan_sid 及 fan_identities.historical_sid，队内相对编号不可单独用来识别人。
+
+规则 1 做繁简、空格和宽度规范化。规则 2 增加呉、亜、単、霊、娯的字形转换。只有同号同名唯一命中且其他来源没有编号冲突才关联。旧报告 multiple_official 表示官网同名多号，逐个编号判断。review 为待核对，missing 无候选。evidence 保留姓名规范化结果、候选原库 ID 和同号来源。待核对记录不参与关联，后续可参考转团记录、期数、公开资料和原图文件一致性。重复运行同批次校验结果，变更规则时提升版本。照片下载进度与名册匹配数量无关。
