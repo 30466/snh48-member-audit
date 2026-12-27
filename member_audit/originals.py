@@ -4,12 +4,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.client import HTTPSConnection, HTTPException
 import json
+import os
 from pathlib import Path
 import re
 from threading import Lock
 from urllib.parse import urlsplit
 
-from .photos import GROUPS, retrieve, store
+from .photos import GROUPS, retrieve, store, image_index, incremental
 
 KINDS = {'头像': 'avatar', '全身照': 'full_body', '历史队服照': 'uniform_history', '历史公式照': 'portrait_history'}
 HOSTS = {'source.48.cn', 'idft.snh48.com', 'www.shy48.com', 'pic1.imgdb.cn', 'tuchuang.org.cn',
@@ -61,10 +62,13 @@ def get_original(pair):
 def capture(folder):
     members = (folder/'members.jsonl').read_bytes().splitlines()
     links = sorted({link for m in map(json.loads, members) for _, _, link in split_links(m)})
-    observe(folder,links)
+    base = Path(__file__).resolve().parents[1]/'local'
+    manifests = [base/'original/observations.jsonl', *(base/'source-exports').glob('*/observations.jsonl')]
+    index = image_index(base, [p for p in manifests if p.parent != folder])
+    observe(folder,links,incremental(index))
 
 
-def observe(folder,links):
+def observe(folder,links,request=None):
     folder.mkdir(parents=True,exist_ok=True,mode=0o700)
     output = folder/'observations.jsonl'
     done = set()
@@ -80,11 +84,24 @@ def observe(folder,links):
             info = {'status': 'skipped'}
         else:
             try:
-                info, data = get_original(pair)
+                if request and pair[0] != 'pic1.imgdb.cn':
+                    info, data = request(*pair)
+                else:
+                    info, data = get_original(pair)
                 if info['status'] == 'ok':
                     digest = info['sha256']
                     rel = f"images/{digest[:2]}/{digest}.{info['ext']}"
-                    store(folder/rel, data)
+                    if isinstance(data,Path):
+                        dest = folder/rel
+                        dest.parent.mkdir(parents=True,exist_ok=True)
+                        try:
+                            os.link(data,dest)
+                        except FileExistsError:
+                            pass
+                        except OSError:
+                            store(dest,data.read_bytes())
+                    else:
+                        store(folder/rel, data)
                     info['file'] = rel
             except RuntimeError:
                 with lock:

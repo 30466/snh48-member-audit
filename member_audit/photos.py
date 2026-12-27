@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import re
 from time import sleep
 
 from .sources import fetch, snapshot
@@ -51,13 +52,22 @@ def store(path, data):
     os.replace(tmp.name, path)
 
 
-def retrieve(host, path):
+def retrieve(host, path, cached=None):
+    headers = {'User-Agent': 'snh48-member-audit/1.1'}
+    if cached:
+        previous, src = cached
+        if previous.get('etag'):
+            headers['If-None-Match'] = previous['etag']
+        if previous.get('modified'):
+            headers['If-Modified-Since'] = previous['modified']
     for attempt in range(2):
         sleep(0.20 if not attempt else 2)
         conn = HTTPSConnection(host, timeout=12)
         try:
-            conn.request('GET', path, headers={'User-Agent': 'snh48-member-audit/1.1'})
+            conn.request('GET', path, headers=headers)
             response = conn.getresponse()
+            if response.status == 304 and cached:
+                return dict(previous, status='ok', reused=True), src
             if response.status != 200:
                 if response.status in (429, 403, 503):
                     raise RuntimeError(f'{host} HTTP {response.status}，停止该站采集')
@@ -69,12 +79,55 @@ def retrieve(host, path):
             if not ext or len(data) > LIMIT or len(data) < 512:
                 return {'status': 'invalid'}, None
             return {'status': 'ok', 'sha256': sha256(data).hexdigest(), 'ext': ext,
-                    'bytes': len(data), 'modified': response.getheader('Last-Modified', '')}, data
+                    'bytes': len(data), 'etag': response.getheader('ETag', ''),
+                    'modified': response.getheader('Last-Modified', '')}, data
         except (OSError, HTTPException):
             if attempt:
                 return {'status': 'network'}, None
         finally:
             conn.close()
+
+
+def previous_images(local):
+    # Use only official manifests, never infer a match from another source.
+    manifests = [local/'official'/'photos.json']
+    for sub in ('runs', 'official-runs'):
+        manifests.extend((local/sub).glob('*/photos.json'))
+    return image_index(local, manifests)
+
+
+def image_index(local, manifests):
+    index = {}
+    for manifest in sorted((p for p in manifests if p.exists()), key=lambda p:p.stat().st_mtime):
+        rows = (map(json.loads,manifest.read_bytes().splitlines()) if manifest.suffix=='.jsonl'
+                else json.loads(manifest.read_bytes())['rows'])
+        for row in rows:
+            if row['status'] not in ('ok','shared'):
+                index.pop(row['url'],None)
+                continue
+            digest, ext = row['sha256'],row['ext']
+            if not re.fullmatch('[0-9a-f]{64}',digest) or ext not in ('jpg','png','webp'):
+                continue
+            rel = f'images/{digest[:2]}/{digest}.{ext}'
+            source = manifest.parent/rel
+            if not source.exists():
+                source = local/rel
+            index[row['url']] = (row,source)
+    return index
+
+
+def incremental(index):
+    def get(host,path):
+        old = index.get('https://'+host+path)
+        if old:
+            row, source = old
+            if (row.get('modified') or row.get('etag')) and source.is_file():
+                data = source.read_bytes()
+                if sha256(data).hexdigest()==row['sha256'] and image_ext(data)==row['ext']:
+                    fields = {k:row[k] for k in ('sha256','ext','bytes','modified','etag') if k in row}
+                    return retrieve(host,path,(fields,source))
+        return retrieve(host,path)
+    return get
 
 
 def collect(host, members, folder, request=retrieve):
@@ -95,8 +148,17 @@ def collect(host, members, folder, request=retrieve):
                 digest = info['sha256']
                 rel = f"images/{digest[:2]}/{digest}.{info['ext']}"
                 if not (folder / rel).exists():
-                    store(folder / rel, data)
+                    if isinstance(data,Path):
+                        dest = folder/rel
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        try:
+                            os.link(data,dest)
+                        except OSError:
+                            store(dest,data.read_bytes())
+                    else:
+                        store(folder / rel, data)
                 info['file'] = rel
+            info['observed'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
             result.append(dict(sid=sid, name=member['sname'], group=member['gname'],
                                kind=kind, position=pos, url='https://' + host + path, **info))
         if i % 25 == 0 or i == len(members):
@@ -117,6 +179,7 @@ def flag_shared(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--full', action='store_true',help='忽略已有官网缓存')
     parser.add_argument('--snapshot', type=Path)
     parser.add_argument('--sid', action='append', help='只取指定官网 SID，可重复')
     parser.add_argument('-o', '--output', type=Path, required=True)
@@ -132,10 +195,12 @@ def main():
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     store(folder/'roster.json', json.dumps(roster, ensure_ascii=False).encode())
     when = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    request = retrieve if args.full else incremental(previous_images(Path(__file__).resolve().parents[1]/'local'))
     with ThreadPoolExecutor(max_workers=5) as pool:
-        jobs = [pool.submit(collect, host, members, folder) for host, members in by_host.items()]
+        jobs = [pool.submit(collect, host, members, folder, request) for host, members in by_host.items()]
         rows = [row for job in jobs for row in job.result()]
     flag_shared(rows)
+    print('官网未变化，复用本地文件', sum(bool(r.get('reused')) for r in rows), flush=True)
     obj = dict(fetched=when, roster_fetched=roster['fetched'], rows=rows)
     store(folder / 'photos.json', json.dumps(obj, ensure_ascii=False, indent=2).encode())
     for host in by_host:

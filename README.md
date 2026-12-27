@@ -99,14 +99,14 @@ npm start
 
 ## 每周更新
 
-本地继续双击「更新图片库.command」即时运行，无须等到周一。网站下一次请求自动读取新索引。
+双击「每周独立采集.command」运行官网与合作方两条独立采集任务，不自动合并或发布。原「更新图片库.command」是旧的发布流程。
 
 服务器可在宝塔「计划任务 → Shell 脚本」选择**每周一 02:00**，确认服务器使用北京时间。使用已准备好 MySQL、Flyway、Python 3.10+、本机配置目录和独立照片库的同一运行用户。示例目录、用户名和 socket 按实际环境修改。启动脚本要能在计划任务的 PATH 中找到 flyway 和 mysql。
 
 ```bash
 cd /opt/snh48-member-audit
 export PHOTO_MYSQL_SOCKET=/tmp/mysql.sock
-/bin/bash 更新图片库.command
+/bin/bash 每周独立采集.command
 ```
 
 也可二选一用 systemd。先编辑 weekly.service，核对 User、WorkingDirectory、ExecStart、PATH 和 MySQL socket，再由管理员安装。定时器明确使用 Asia/Shanghai，关机错过后会补跑一次，Linux 有 flock 时脚本会阻止重叠执行。不要同时启用宝塔计划任务和 systemd。
@@ -125,6 +125,7 @@ systemctl list-timers snh48-photos.timer
 
 | 入口 | 范围 | 本地结果 |
 | --- | --- | --- |
+| 采集合作者原库.command | 远程整库备份、独立恢复、工作副本升级、成员图片归档 | 私有备份目录和 local/source-exports/ |
 | 采集原库成员与图片.command | 只读 cp_local 成员表，保留每个图片位置和时间 | local/source-exports/UTC时间/ |
 | 采集官网.command | 当前官网名单、头像和队服原图 | local/official-runs/UTC时间/ |
 | 采集粉丝站.command | 粉丝站版本、历史身份、图片和状态 | local/fans/、local/images/ 和 fan_* 表 |
@@ -137,4 +138,17 @@ systemctl list-timers snh48-photos.timer
 
 原库是合作方原版 CP 后端使用的业务数据库。这里的「采集原库成员与图片」只读取本机 cp_local 中的 member_details_zh，按 UTC 保存成员快照、链接和可下载的图片。不会连接远端刷新 cp_local，不会复制用户或评论。启动时的 validate 仅校验独立图片库的 Flyway 历史。
 
-计划每周一北京时间 02:00 由 CP 项目执行一次授权的远端只读整库备份。先保留带时间的原始备份，恢复到独立的新库并检查通过后，再从该原始副本采集成员与图片。CP 项目另从同一备份恢复一个工作库，按它自己的 Flyway 版本链升级。两条任务各用独立账号和数据库，不能把整库备份放到本图片项目。当前没有启用远程整库定时任务，单独运行本项目不会刷新上游数据。
+### 合作者整库采集
+
+双击「采集合作者原库.command」。该脚本在本项目运行，仅读取相邻 CP-H5/db/migration 的 SQL 和 ~/.config/cp-atlas/private-migrations 的私有 V1.1。可以通过 --migrations 指向单独准备的迁移文件夹。不会启动 CP 服务，不修改 CP 的代码、当前库或合作者的库。
+
+1. 在 ~/.config/snh48-member-audit/source.database 填一行数据库名。在同目录 source.cnf 的 [client] 节配置 host、port、user，文件权限 600。手动双击时由 mysqldump 提示输入密码，不回显。远程连接强制 TLS。源账号需具备导出权限，包含例程、事件和触发器。备份主机和线上站点目录隔离。
+2. 每次将完整 SQL、SHA-256、UTC 时间、恢复行数和工作库版本写入 ~/.local/share/snh48-member-audit/partner/ 下新的私有目录。该目录含敏感账号数据，禁止公开。MySQL 8 本机默认使用 socket 和本地 root，或提供仅本机可读的 restore-admin.cnf 来创建隔离库和专用临时账号。每次创建 auditraw 和 auditwork 两个带时间的新库，操作结束锁定本次账号以保留视图定义者。不会自动清理旧库，注意剩余空间。
+3. 仅接受已核对的原版 14 表结构。结构变化或出现特殊定义者对象时暂停并保留备份。原始副本保持原样，工作副本在 V0 基线上用 Flyway 升级和校验。成员及图片来自原始副本。图片采集失败记录在 observations.jsonl，任务完成不代表每个图片地址都可用。
+4. 离线演练可用 python3 -m member_audit.partner --from-dump /绝对路径/snapshot.sql --upgrade 。只使用自己信任的原始备份。省略 --upgrade 仅恢复原始副本和导出成员。添加 --images 可另行下载照片。
+
+无人值守前请为原库专门准备只读导出账号，将凭据保存在权限 600 的 source.cnf，并在同目录建立空文件 unattended。未配置时后台拒绝发起远端连接。每周一 02:00 的服务模板依次运行官网、合作者任务，独立报告退出状态。粉丝站保留单独入口，不会在这里重复启动。模板本身不会启用定时器。
+
+### 图片增量规则
+
+官网每次重新拉取名单。按各自来源、原 URL 查找历史清单，验证本地文件格式和 SHA-256。对提供 ETag 或 Last-Modified 的资源发条件请求。304 复用已校验的本地文件，200 下载并保存当前版本，旧批次不覆盖。首次出现、本地丢失、文件损坏或无验证头时正常下载。官网传 --full 可强制全量。原库图片使用同一策略，但旧图床专用重定向仍按原流程获取。增量减少图片传输，不省略对服务器的变更检查。
