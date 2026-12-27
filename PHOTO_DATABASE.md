@@ -125,3 +125,7 @@ WHERE h.source_url IN (
 )
 ORDER BY h.source_url,h.observed_at;
 ```
+
+### V5 · CP 只读相册
+
+Flyway 迁移创建 cp_gallery。向 CP 的独立读账号授予该视图的 SELECT 即可，无需开放成员原表或文件路径。视图直接读取 V4 历史，按地址最近检测结果排除失效和换图旧版本，同一成员同类同内容只保留一个地址。仅含头像、全身照和队服，不包含历年公式照。与 V3 手动发布相互独立，每周采集提交后自动可见。停用时移除 CP 端 PHOTO_DB 配置并重启即可。

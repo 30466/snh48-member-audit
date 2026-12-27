@@ -35,3 +35,4 @@
 !/gallery.html
 !/weekly.service
 !/weekly.timer
+!/db/migration/V5__cp_gallery.sql

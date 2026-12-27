@@ -107,6 +107,7 @@ class MySQL(unittest.TestCase):
                 db.stage(root/'snap')
                 db.stage(root/'snap')
                 self.assertEqual(query('SELECT COUNT(*) FROM photo_batches'),'1')
+                self.assertEqual(query("SELECT COUNT(*) FROM cp_gallery WHERE member_id=1 AND kind='avatar'"),"1")
                 def fake_observe(directory, urls):
                     self.assertEqual(len(urls),3)
                     checks = [dict(url=url,status='404',observed=WHEN) for url in urls]
