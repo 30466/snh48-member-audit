@@ -40,4 +40,4 @@
 !/db/migration/V7__isolate_collection.sql
 !/采集粉丝站.command
 !/采集官网.command
-!/采集原库.command
+!/采集原库成员与图片.command

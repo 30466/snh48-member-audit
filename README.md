@@ -125,10 +125,16 @@ systemctl list-timers snh48-photos.timer
 
 | 入口 | 范围 | 本地结果 |
 | --- | --- | --- |
-| 采集原库.command | 只读 cp_local 成员表，保留每个图片位置和时间 | local/source-exports/UTC时间/ |
+| 采集原库成员与图片.command | 只读 cp_local 成员表，保留每个图片位置和时间 | local/source-exports/UTC时间/ |
 | 采集官网.command | 当前官网名单、头像和队服原图 | local/official-runs/UTC时间/ |
 | 采集粉丝站.command | 粉丝站版本、历史身份、图片和状态 | local/fans/、local/images/ 和 fan_* 表 |
 
 原库默认采用本机副本。需要指定另一份获准读取的成员库时，单独配置权限 600 的 MySQL 客户端配置文件，账号只需成员表 SELECT。使用 python3 -m member_audit.source_export --database 库名 --config 配置路径 --images 。省略 --images 只保存成员资料和图片地址。每次创建新的快照，不覆盖旧记录。采集时间统一保存 UTC，不能用来推断照片发布日期。
 
 粉丝站首次采集时间较长。再次双击会刷新公开索引并跳过已有的成功记录。可在终端指定 --resume 沿用最近索引，--limit 100 限定本次请求数量，--index-only 仅保存索引。--retry 用于手工复查失效地址。遇到 403、429、503 停止，不绕过访问限制。原图仅作本地归档，暂不发布到图库或 CP。每周任务如仅需采集官网，指定采集官网.command，勿与原发布任务重复运行。
+
+### 原库与 CP 的关系
+
+原库是合作方原版 CP 后端使用的业务数据库。这里的「采集原库成员与图片」只读取本机 cp_local 中的 member_details_zh，按 UTC 保存成员快照、链接和可下载的图片。不会连接远端刷新 cp_local，不会复制用户或评论。启动时的 validate 仅校验独立图片库的 Flyway 历史。
+
+计划每周一北京时间 02:00 由 CP 项目执行一次授权的远端只读整库备份。先保留带时间的原始备份，恢复到独立的新库并检查通过后，再从该原始副本采集成员与图片。CP 项目另从同一备份恢复一个工作库，按它自己的 Flyway 版本链升级。两条任务各用独立账号和数据库，不能把整库备份放到本图片项目。当前没有启用远程整库定时任务，单独运行本项目不会刷新上游数据。
