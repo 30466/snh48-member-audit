@@ -57,7 +57,9 @@ createApp({
     function byTab(tab: string) {
       return (member.value.photos || []).filter(
         (p: { kind: keyof typeof labels }) =>
-          tab === "全部" || labels[p.kind] === tab,
+          tab === "全部" ||
+          labels[p.kind] === tab ||
+          (tab === "头像" && p.kind === "portrait_history"),
       );
     }
     function go() {

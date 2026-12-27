@@ -535,7 +535,9 @@
               >
             </div>
             <div class="spread">
-              <b>{{p.year||""}} {{labels[p.kind]}}</b
+              <b
+                >{{p.year||""}} {{category==='头像' &&
+                p.kind==='portrait_history'?'历史头像':labels[p.kind]}}</b
               ><small>{{p.url?'查看原图 ↗':'口令下载'}}</small>
             </div></component
           >

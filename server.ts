@@ -63,13 +63,10 @@ function index(raw: Person[]) {
   );
   const files = new Map<string, string>();
   const people = raw.map((m) => {
-    const avatar =
-      m.photos.find((p) => p.kind === "avatar" && live.has(p.sha)) ??
-      m.photos.find((p) => p.kind === "avatar");
     const photos = m.photos
       .filter(
         (p) =>
-          p === avatar ||
+          p.kind === "avatar" ||
           p.kind === "portrait_history" ||
           p.kind === "full_body" ||
           p.kind === "uniform_history",
@@ -172,7 +169,7 @@ export function createApp(root: string, password: string) {
       name: m.name,
       group: m.values.group,
       count: m.photos.length,
-      cover: m.photos[0].url,
+      cover: m.photos.find((p) => p.kind === "avatar")?.url ?? m.photos[0].url,
       photos: q.id ? m.photos : undefined,
     }));
     return c.json({

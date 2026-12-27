@@ -45,7 +45,7 @@ test("联动、历史头像、失效文件、口令和限额", async (t) => {
   assert.deepEqual(r.options.team, ["CII"]);
   assert.deepEqual(
     r.items[0].photos.map((p: any) => p.kind),
-    ["avatar", "portrait_history", "full_body"],
+    ["avatar", "avatar", "portrait_history", "full_body"],
   );
   assert.equal(r.items[0].cover, "https://example.org/a");
   const post = (password: string) =>
