@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { createApp } from "./server.ts";
+
+test("联动、历史头像、失效文件、口令和限额", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "photo-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const key = createHash("sha256").update("test").digest("hex");
+  const path = "images/" + key.slice(0, 2) + "/" + key + ".jpg";
+  mkdirSync(join(root, "images", key.slice(0, 2)), { recursive: true });
+  writeFileSync(join(root, path), "test");
+  const photos = [
+    { kind: "avatar", state: "live", sha: "a", url: "https://example.org/a" },
+    { kind: "avatar", state: "live", sha: "b", url: "https://example.org/b" },
+    { kind: "full_body", state: "missing", sha: key, path },
+  ];
+  writeFileSync(
+    join(root, "catalog.json"),
+    JSON.stringify([
+      { id: 1, name: "甲", group: "CGT48", team: "TEAM CII", photos },
+      { id: 2, name: "乙", group: "CGT48", team: "CII", photos },
+      { id: 3, name: "丙", group: "SNH48", team: "X", photos },
+    ]),
+  );
+  const app = createApp(root, "demo");
+  const r = (await (
+    await app.request("/api/gallery?group=CGT48&id=1")
+  ).json()) as any;
+  assert.deepEqual(r.options.team, ["CII"]);
+  assert.deepEqual(
+    r.items[0].photos.map((p: any) => p.kind),
+    ["avatar", "old_avatar"],
+  );
+  const post = (password: string) =>
+    app.request("/api/archive/" + key, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+  assert.equal((await post("bad")).status, 403);
+  for (let i = 0; i < 50; i++) assert.equal((await post("demo")).status, 200);
+  assert.equal((await post("demo")).status, 429);
+});

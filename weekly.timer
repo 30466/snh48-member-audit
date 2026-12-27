@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly SNH48 image archive refresh
+[Timer]
+OnCalendar=Mon *-*-* 02:00:00 Asia/Shanghai
+Persistent=true
+Unit=snh48-photos.service
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>成员影像库 · SNH48 GROUP</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8f7f3;
+        color: #242522;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        --line: #dedbd3;
+        --rust: #a6401c;
+        --muted: #716f66;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        background: #fffefb;
+      }
+      header > div,
+      main {
+        width: min(1230px, 92%);
+        margin: auto;
+      }
+      header > div,
+      nav,
+      form,
+      footer,
+      .spread,
+      .brand,
+      .tabs {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .brand {
+        gap: 12px;
+      }
+      nav {
+        gap: 30px;
+      }
+      header > div,
+      .spread {
+        justify-content: space-between;
+      }
+      h1,
+      h2,
+      h3,
+      .brand b {
+        font-family: "Songti SC", "STSong", serif;
+        margin: 0;
+      }
+      .brand b {
+        font-size: 21px;
+        letter-spacing: 2px;
+      }
+      .mark {
+        width: 32px;
+        height: 32px;
+        color: var(--rust);
+      }
+      small,
+      .kicker {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .kicker {
+        font:
+          600 11px/1.7 ui-monospace,
+          monospace;
+        letter-spacing: 1.5px;
+        color: var(--rust);
+      }
+      button,
+      input,
+      select,
+      a {
+        border-radius: 3px;
+        color: inherit;
+        font: inherit;
+      }
+      button,
+      a {
+        cursor: pointer;
+      }
+      button {
+        background: none;
+        border: 0;
+        padding: 0;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      nav button {
+        color: var(--muted);
+        padding: 23px 0 20px;
+        border-bottom: 3px solid transparent;
+      }
+      nav button[aria-pressed="true"] {
+        border-color: var(--rust);
+        color: var(--rust);
+        font-weight: 600;
+      }
+      .intro {
+        padding: 34px 0 24px;
+      }
+      h1 {
+        font-size: 32px;
+        letter-spacing: 1px;
+      }
+      p {
+        color: var(--muted);
+        margin: 6px 0 0;
+      }
+      form {
+        gap: 10px;
+        align-self: flex-end;
+      }
+      input,
+      select,
+      .pill,
+      footer button {
+        background: white;
+        border: 1px solid var(--line);
+        padding: 10px 14px;
+        min-width: 0;
+      }
+      input {
+        width: 240px;
+      }
+      input:focus,
+      select:focus {
+        outline: 1px solid var(--rust);
+      }
+      input::placeholder {
+        color: #88857d;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 27px 19px;
+      }
+      .card {
+        display: block;
+        text-align: left;
+        min-width: 0;
+        text-decoration: none;
+      }
+      .tile {
+        position: relative;
+        display: grid;
+        place-items: center;
+        aspect-ratio: 3/4;
+        background: #ece9e2;
+        overflow: hidden;
+        border-radius: 4px;
+      }
+      .tile img {
+        height: 100%;
+        width: 100%;
+        object-fit: contain;
+        background: #fff;
+        position: absolute;
+        transition: transform 0.25s;
+      }
+      .card:hover img {
+        transform: scale(1.035);
+      }
+      .card:hover b {
+        color: var(--rust);
+      }
+      .tile span {
+        font:
+          44px "Songti SC",
+          serif;
+        color: #a39c8d;
+      }
+      .tile em {
+        font: 12px system-ui;
+        position: absolute;
+        bottom: 9px;
+        right: 9px;
+        padding: 4px 8px;
+        background: #fffffff0;
+        color: #453f37;
+        border-radius: 2px;
+      }
+      .card .spread {
+        margin-top: 9px;
+        gap: 4px;
+      }
+      .card b {
+        font-size: 16px;
+      }
+      .card small {
+        white-space: nowrap;
+      }
+      footer {
+        justify-content: center;
+        padding: 30px 0 48px;
+      }
+      footer span {
+        font:
+          14px ui-monospace,
+          monospace;
+      }
+      footer button {
+        padding: 7px 16px;
+      }
+      #notice {
+        text-align: center;
+        border-top: 1px solid var(--line);
+        padding: 90px 18px;
+      }
+      #notice h2 {
+        font-size: 24px;
+      }
+      dialog {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        max-height: 90dvh;
+        width: min(975px, 94%);
+        padding: 22px;
+        background: #fcfbf7;
+        color: inherit;
+      }
+      dialog::backdrop {
+        background: #201e19a8;
+      }
+      dialog h2 {
+        font-size: 24px;
+      }
+      dialog .grid {
+        margin-top: 20px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      #close {
+        width: 44px;
+        height: 44px;
+        font-size: 26px;
+      }
+      #prompt {
+        width: min(430px, 94%);
+      }
+      #prompt form {
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+      #prompt input {
+        flex: 1;
+      }
+      #prompt .confirm {
+        padding: 10px 17px;
+        background: var(--rust);
+        color: white;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 950px) {
+        .grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        .intro {
+          display: block;
+        }
+        form {
+          margin-top: 15px;
+        }
+        input {
+          flex: 1;
+        }
+        dialog .grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 630px) {
+        body {
+          font-size: 14px;
+        }
+        .brand b {
+          font-size: 17px;
+          letter-spacing: 0;
+        }
+        .mark {
+          width: 23px;
+        }
+        .brand,
+        header > div {
+          gap: 7px;
+        }
+        nav {
+          gap: 13px;
+        }
+        nav button {
+          padding: 16px 0 13px;
+          font-size: 13px;
+        }
+        .grid,
+        dialog .grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 18px 10px;
+        }
+        .intro {
+          padding: 19px 0;
+        }
+        h1 {
+          font-size: 26px;
+        }
+        .card b {
+          font-size: 14px;
+        }
+        .card small {
+          font-size: 11px;
+        }
+        dialog {
+          padding: 12px;
+        }
+        .tile em {
+          font-size: 11px;
+          bottom: 5px;
+          right: 5px;
+        }
+        select {
+          max-width: 41%;
+        }
+        input,
+        select {
+          padding: 9px 8px;
+        }
+        form {
+          gap: 6px;
+        }
+      }
+    </style>
+    <style>
+      #filters {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 9px;
+        margin: 0 0 24px;
+      }
+      #filters select,
+      #filters input {
+        width: 100%;
+        max-width: none;
+      }
+      #filters input {
+        grid-column: span 2;
+      }
+      .filters {
+        margin-bottom: 20px;
+      }
+      .intro {
+        display: flex;
+      }
+      button.pill {
+        color: var(--rust);
+      }
+      @media (min-width: 681px) {
+        #filters:has([aria-expanded="false"]) {
+          grid-template-columns: 1fr 1fr 190px 160px;
+        }
+      }
+      @media (max-width: 680px) {
+        #filters {
+          grid-template-columns: 1fr 1fr;
+        }
+        .intro {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <div>
+          <div class="brand"><b>成员影像库</b></div>
+          <nav>
+            <button
+              v-for="(label,k) in modes"
+              :aria-pressed="mode===k"
+              @click="mode=k;clear()"
+            >
+              {{label}}
+            </button>
+          </nav>
+        </div>
+      </header>
+      <main>
+        <div class="intro spread">
+          <div>
+            <div class="kicker">SNH48 GROUP　/　PHOTO ARCHIVE</div>
+            <h1>{{modes[mode]}}</h1>
+            <p id="summary">
+              {{data.total}} 位成员 ·
+              {{mode==='live'?'头像展示最新版本，历次头像单独保留':'本地留存原图需凭口令下载'}}
+            </p>
+          </div>
+          <button v-if="filtered" class="pill" @click="clear">清空筛选</button>
+        </div>
+        <form id="filters" @submit.prevent>
+          <input
+            type="search"
+            placeholder="姓名、拼音、缩写或成员 ID"
+            v-model="term"
+          />
+          <select
+            v-show="expanded||k==='group'"
+            v-for="(label,k) in fields"
+            :aria-label="label"
+            :value="filters[k]||''"
+            @change="change(k,$event.target.value)"
+          >
+            <option value="">全部{{label}}</option>
+            <option v-for="v in data.options[k]" :value="v">
+              {{v}}{{k==='month'?' 月':''}}
+            </option></select
+          ><button
+            type="button"
+            class="pill"
+            :aria-expanded="expanded"
+            @click="expanded=!expanded"
+          >
+            {{expanded?'收起筛选 −':'更多筛选 +'}}
+          </button>
+        </form>
+        <div v-if="error||!data.total" id="notice">
+          <h2>
+            {{error||(!filtered&&mode==='archive'?'暂无失效存档':'没有匹配的成员')}}
+          </h2>
+          <p>已留存但来源失效或换图的照片可在失效存档中查看。</p>
+        </div>
+        <div id="cards" class="grid">
+          <button
+            v-for="m in data.items"
+            :key="m.id"
+            class="card"
+            @click="openMember(m.id)"
+          >
+            <div class="tile">
+              <span>{{m.name[0]}}</span
+              ><img
+                v-if="m.cover"
+                :key="m.cover"
+                :src="m.cover"
+                loading="lazy"
+                @error="$event.target.hidden=true"
+              /><em>{{m.count}} 张</em>
+            </div>
+            <div class="spread">
+              <b>{{m.name}}</b><small>{{m.group}}</small>
+            </div>
+          </button>
+        </div>
+        <footer v-if="data.pages>1">
+          <button :disabled="page<=1" @click="turn(-1)">上一页</button
+          ><span>{{page}} / {{data.pages}}</span
+          ><button id="next" :disabled="page>=data.pages" @click="turn(1)">
+            下一页
+          </button>
+        </footer>
+      </main>
+      <dialog id="detail" ref="detail">
+        <div class="spread">
+          <h2>{{member.name}}　·　{{member.group}}</h2>
+          <button id="close" @click="detail.close()">×</button>
+        </div>
+        <p>历次头像按来源存档，尚未核实公式照发布年月。</p>
+        <div class="grid">
+          <component
+            v-for="p in member.photos"
+            :is="p.url?'a':'button'"
+            class="card"
+            :href="p.url||undefined"
+            target="_blank"
+            rel="noreferrer"
+            @click="!p.url&&ask(p.key)"
+            ><div class="tile">
+              <img v-if="p.url" :src="p.url" loading="lazy" /><em
+                >{{p.url?(p.official?'官网采集':'原库收录'):states[p.state]}}</em
+              >
+            </div>
+            <div class="spread">
+              <b>{{labels[p.kind]}}</b
+              ><small>{{p.url?'查看原图 ↗':'口令下载'}}</small>
+            </div></component
+          >
+        </div>
+      </dialog>
+      <dialog id="prompt" ref="prompt">
+        <div class="spread">
+          <h2>下载留存原图</h2>
+          <button @click="prompt.close()">关闭</button>
+        </div>
+        <p>{{data.contact}}</p>
+        <p>每个 IP 每小时最多 50 张，口令错误 5 次后暂停。</p>
+        <form @submit.prevent="download">
+          <input
+            type="password"
+            v-model="password"
+            placeholder="下载口令"
+            required
+          /><button class="confirm">下载</button>
+        </form>
+        <p>{{message}}</p>
+      </dialog>
+    </div>
+    <script src="/web.js"></script>
+  </body>
+</html>

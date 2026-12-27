@@ -1,0 +1,152 @@
+import { createApp, ref, computed, watch } from "vue";
+createApp({
+  setup() {
+    const expanded = ref(false);
+    const fields = {
+      group: "团体",
+      team: "队伍",
+      gen: "期数",
+      year: "入团年",
+      birthYear: "出生年",
+      zodiac: "星座",
+      month: "生日月",
+      blood: "血型",
+      origin: "出生地",
+      status: "成员状态",
+      heightBand: "身高",
+    };
+    const labels = {
+      avatar: "头像",
+      old_avatar: "历次头像",
+      full_body: "全身照",
+      portrait_history: "历史公式照",
+      uniform_history: "历史队服",
+    };
+    const modes = { live: "成员相册", archive: "失效存档" },
+      states = {
+        missing: "链接失效",
+        changed: "原址已换图",
+        unavailable: "暂不可用",
+      };
+    const filters = ref<Record<string, string>>({}),
+      term = ref(""),
+      page = ref(1),
+      mode = ref("live");
+    const data = ref<any>({ options: {} }),
+      member = ref<any>({}),
+      error = ref(""),
+      message = ref(""),
+      password = ref("");
+    const detail = ref<HTMLDialogElement>(),
+      prompt = ref<HTMLDialogElement>();
+    let seq = 0,
+      key = "";
+    const filtered = computed(
+      () => term.value || Object.values(filters.value).some(Boolean),
+    );
+    function change(k: string, v: string) {
+      filters.value = { ...(k === "group" ? {} : filters.value), [k]: v };
+      page.value = 1;
+    }
+    function clear() {
+      term.value = "";
+      filters.value = {};
+      page.value = 1;
+    }
+    function turn(n: number) {
+      page.value += n;
+      window.scrollTo(0, 0);
+    }
+    watch(term, () => (page.value = 1));
+    watch(
+      [term, filters, page, mode],
+      (_, __, cancel) => {
+        const id = ++seq,
+          timer = setTimeout(async () => {
+            try {
+              const res = await fetch(
+                "/api/gallery?" +
+                  new URLSearchParams({
+                    ...filters.value,
+                    q: term.value,
+                    page: String(page.value),
+                    mode: mode.value,
+                  }),
+              );
+              const body = await res.json();
+              if (seq === id) {
+                data.value = body;
+                error.value = "";
+              }
+            } catch {
+              if (seq === id) error.value = "加载失败，请刷新";
+            }
+          }, 120);
+        cancel(() => clearTimeout(timer));
+      },
+      { immediate: true },
+    );
+    async function openMember(id: number) {
+      const result = await (
+        await fetch("/api/gallery?id=" + id + "&mode=" + mode.value)
+      ).json();
+      if (!result.items.length) return;
+      member.value = result.items[0];
+      detail.value?.showModal();
+    }
+    function ask(k: string) {
+      key = k;
+      message.value = password.value = "";
+      prompt.value?.showModal();
+    }
+    async function download() {
+      const r = await fetch("/api/archive/" + key, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: password.value }),
+      });
+      password.value = "";
+      if (!r.ok) {
+        message.value =
+          r.status === 403
+            ? "口令不正确"
+            : r.status === 429
+              ? "已达限额，请稍后再试"
+              : "文件不可用";
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob());
+      a.download =
+        r.headers.get("content-disposition")?.split('"')[1] || "photo";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      prompt.value?.close();
+    }
+    return {
+      expanded,
+      fields,
+      labels,
+      modes,
+      states,
+      filters,
+      term,
+      page,
+      mode,
+      data,
+      member,
+      error,
+      message,
+      password,
+      detail,
+      prompt,
+      filtered,
+      change,
+      clear,
+      turn,
+      openMember,
+      ask,
+      download,
+    };
+  },
+}).mount("#app");

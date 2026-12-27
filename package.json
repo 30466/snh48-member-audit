@@ -1,0 +1,17 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild web.ts --bundle --alias:vue=vue/dist/vue.esm-browser.prod.js --outfile=dist/web.js",
+    "start": "node server.ts",
+    "test": "node --test test-site.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "hono": "^5.0.6",
+    "typescript": "^7.1.2",
+    "vue": "^3.5.48"
+  }
+}

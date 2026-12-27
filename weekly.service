@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh SNH48 photo archive
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=snh48
+WorkingDirectory=/opt/snh48-member-audit
+ExecStart=/bin/bash /opt/snh48-member-audit/更新图片库.command
+UMask=0077
+Nice=10
+NoNewPrivileges=yes
+TimeoutStartSec=4h

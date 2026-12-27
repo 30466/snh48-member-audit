@@ -104,7 +104,9 @@ def share_files(folder):
 
 
 def build():
-    members = db.sql("""SELECT JSON_OBJECT('id',唯一ID,'name',姓名,'group',所属团体)
+    members = db.sql("""SELECT JSON_OBJECT('id',唯一ID,'name',姓名,'group',所属团体,
+       'team',所属队伍,'gen',期数,'joined',入团时间,'birth',出生日期,'birthday',生日,'blood',血型,
+       'origin',出生地,'zodiac',星座,'code',状态码,'visible',官网,'height',身高,'abbr',缩写,'pinyin',拼音)
                          FROM member_snapshot ORDER BY 唯一ID;""")
     observations = db.sql("""SELECT JSON_OBJECT('batch',batch_id,'id',member_id,'kind',kind,
         'pos',position_no,'url',source_url,'sha',file_sha,'status',fetch_status,

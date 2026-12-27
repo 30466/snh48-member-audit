@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT/'local'
 DATABASE = 'snh48_photos'
 CREDS = Path.home()/'.config'/'snh48-member-audit'
-SOCKET = '/tmp/mysql.sock'
+SOCKET = os.environ.get('PHOTO_MYSQL_SOCKET','/tmp/mysql.sock')
 KEYS = ('唯一ID','姓名','口袋ID','期数','昵称','缩写','身高','出生地','爱好','星座','入团时间',
         '所属团体','所属队伍','生日','创建时间','更新时间','状态','官网','状态码','经历','口号','SID',
         '头像','全身照','历史队服照','历史公式照','出生日期','退团时间','拼音','特长','血型')

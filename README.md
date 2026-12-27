@@ -83,3 +83,38 @@ python3 -m member_audit.photos -o "$HOME/Documents/成员资料核对/官网照�
 ## 独立照片库
 
 [查看建库、导入、对比和回退说明](PHOTO_DATABASE.md)。简介与排名继续由原系统维护。MySQL 的 `snh48_photos` 单独管理照片和一份只作比对的原始资料快照。`local/` 中的备份、照片和离线对照页不进 Git。
+
+## Vue 和 Hono 图片站
+
+网站运行环境为 Node.js 24.12+。启动前先按 [照片库说明](PHOTO_DATABASE.md) 初始化独立库并生成 local/catalog.json。网站只读取本机索引，采集、归档和 Flyway 维护命令仍使用 Python。不要把 local 目录映射为静态网站。
+
+```bash
+npm ci
+npm run build
+npm test
+npm start
+```
+
+本机打开 http://127.0.0.1:18808/ 。可按姓名、缩写、拼音、ID 和 11 种成员资料筛选。每名成员保留一个头像，早期版本标为历次头像，未经核实不标公式照发布年月。首次取图失败且从未有文件的地址不会出现在失效存档中。
+
+## 每周更新
+
+本地继续双击「更新图片库.command」即时运行，无须等到周一。网站下一次请求自动读取新索引。
+
+服务器可在宝塔「计划任务 → Shell 脚本」选择**每周一 02:00**，确认服务器使用北京时间。使用已准备好 MySQL、Flyway、Python 3.10+、本机配置目录和独立照片库的同一运行用户。示例目录、用户名和 socket 按实际环境修改。启动脚本要能在计划任务的 PATH 中找到 flyway 和 mysql。
+
+```bash
+cd /opt/snh48-member-audit
+export PHOTO_MYSQL_SOCKET=/tmp/mysql.sock
+/bin/bash 更新图片库.command
+```
+
+也可二选一用 systemd。先编辑 weekly.service，核对 User、WorkingDirectory、ExecStart、PATH 和 MySQL socket，再由管理员安装。定时器明确使用 Asia/Shanghai，关机错过后会补跑一次，Linux 有 flock 时脚本会阻止重叠执行。不要同时启用宝塔计划任务和 systemd。
+
+```bash
+install -m 644 weekly.service /etc/systemd/system/snh48-photos.service
+install -m 644 weekly.timer /etc/systemd/system/snh48-photos.timer
+systemctl daemon-reload
+systemctl enable --now snh48-photos.timer
+systemctl list-timers snh48-photos.timer
+```
