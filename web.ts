@@ -1,7 +1,9 @@
 import { createApp, ref, computed, watch } from "vue";
 createApp({
   setup() {
-    const expanded = ref(false);
+    const expanded = ref(false),
+      jump = ref(""),
+      category = ref("全部");
     const fields = {
       group: "团体",
       team: "队伍",
@@ -17,6 +19,7 @@ createApp({
     };
     const labels = {
       avatar: "头像",
+      portrait_history: "历年公式照",
       full_body: "队服照",
       uniform_history: "队服照",
     };
@@ -51,6 +54,18 @@ createApp({
       filters.value = {};
       page.value = 1;
     }
+    function byTab(tab: string) {
+      return (member.value.photos || []).filter(
+        (p: { kind: keyof typeof labels }) =>
+          tab === "全部" || labels[p.kind] === tab,
+      );
+    }
+    function go() {
+      const n = Number(jump.value);
+      if (Number.isInteger(n) && jump.value !== "")
+        turn(Math.min(data.value.pages, Math.max(1, n)) - page.value);
+      jump.value = "";
+    }
     function turn(n: number) {
       page.value += n;
       window.scrollTo(0, 0);
@@ -74,6 +89,8 @@ createApp({
               const body = await res.json();
               if (seq === id) {
                 data.value = body;
+                page.value = body.page;
+                jump.value = "";
                 error.value = "";
               }
             } catch {
@@ -89,6 +106,7 @@ createApp({
         await fetch("/api/gallery?id=" + id + "&mode=" + mode.value)
       ).json();
       if (!result.items.length) return;
+      category.value = "全部";
       member.value = result.items[0];
       detail.value?.showModal();
     }
@@ -123,6 +141,10 @@ createApp({
     }
     return {
       expanded,
+      byTab,
+      jump,
+      go,
+      category,
       fields,
       labels,
       modes,

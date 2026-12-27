@@ -50,6 +50,7 @@ status=0
 /bin/bash 采集粉丝站.command || status=1
 [ "$status" -eq 0 ] || exit 1
 node src/jobs.ts mapping
+node src/jobs.ts catalog
 ```
 
 - **三个来源都要排期。** 现有 `每周独立采集.command` 只包含官网和塞纳河档案。上面的第二个采集命令负责刷新粉丝站目录并增量下载。仓库的 `weekly.timer` 和 `weekly.service` 也只覆盖前两个来源，若选用 systemd，需另排粉丝站和后续映射任务。不要同时启用两套计划。
@@ -78,3 +79,5 @@ Vue 3 + Hono + TypeScript，运行环境为 Node.js 24.12+，MySQL 8 由 Flyway 
 前端入口为 web.ts 和 src/web.ts，后端入口为 server.ts 和 src/api.ts。src/shared.ts 共享核对类型及归属计算。src/jobs.ts 调用各采集模块。变更后运行 npm run build 和 npm test。本机可额外运行 RUN_PHOTO_DB_TEST=1 npm test，在自动创建的随机测试库跑全套迁移和审核保存，需要本机 MySQL 管理权限。详细说明见 [数据库与备份](PHOTO_DATABASE.md)。
 
 旧 Python 工具和离线示例保留在历史提交 a0d4d24。新版将交互核对和相册改为本机网站，不再生成旧版独立离线相册。旧 HTML 文件可继续查看。
+
+三源图库使用 node src/jobs.ts catalog 按当前身份归属重建索引。核对后可随时重新运行。粉丝站目录中尚未下载的照片也可通过原始链接浏览，后续重建时根据已下载文件的 SHA-256 合并重复照片。普通浏览直接请求来源站，失效存档仍单独受口令保护。

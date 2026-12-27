@@ -157,7 +157,7 @@ export function catalog() {
           b.day.localeCompare(a.day) ||
           a.position - b.position,
       );
-      return { ...Object.fromEntries(keys.map((k, i) => [k, p[i]])), photos };
+      return { id:p[0], ...Object.fromEntries(keys.map((k, i) => [k, p[i]])), photos };
     });
   return result;
 }

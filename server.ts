@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { timingSafeEqual, createHash, randomBytes } from "node:crypto";
 
 type Photo = {
+  source?: string;
+  year?: number;
   sha: string;
   path: string;
   kind: string;
@@ -61,23 +63,32 @@ function index(raw: Person[]) {
   );
   const files = new Map<string, string>();
   const people = raw.map((m) => {
-    const avatar = m.photos.find((p) => p.kind === "avatar" && live.has(p.sha))
-      ?? m.photos.find((p) => p.kind === "avatar");
-    const photos = m.photos.filter((p) =>
-      p === avatar || p.kind === "full_body" || p.kind === "uniform_history"
-    ).map((p) => {
-      const kind = p.kind;
-      const url = live.get(p.sha);
-      if (!url) files.set(p.sha, p.path);
-      return {
-        kind,
-        state: url ? "live" : p.state,
-        url,
-        key: url ? null : p.sha,
-        day: p.day,
-        official: p.official,
-      };
-    });
+    const avatar =
+      m.photos.find((p) => p.kind === "avatar" && live.has(p.sha)) ??
+      m.photos.find((p) => p.kind === "avatar");
+    const photos = m.photos
+      .filter(
+        (p) =>
+          p === avatar ||
+          p.kind === "portrait_history" ||
+          p.kind === "full_body" ||
+          p.kind === "uniform_history",
+      )
+      .map((p) => {
+        const kind = p.kind;
+        const url = p.state === "live" ? p.url : live.get(p.sha);
+        if (!url) files.set(p.sha, p.path);
+        return {
+          kind,
+          state: url ? "live" : p.state,
+          url,
+          key: url ? null : p.sha,
+          day: p.day,
+          source: p.source,
+          year: p.year,
+          official: p.official,
+        };
+      });
     return {
       id: m.id,
       name: m.name,
@@ -151,23 +162,24 @@ export function createApp(root: string, password: string) {
       (m) =>
         match(m) &&
         m.search.includes(norm(q.q || "")) &&
-        (!q.id || m.id === Number(q.id)),
+        (!q.id || String(m.id) === q.id),
     );
-    const start = Math.max(0, (Number(q.page) || 1) - 1) * 20;
-    const items = rows
-      .slice(start, start + 20)
-      .map((m) => ({
-        id: m.id,
-        name: m.name,
-        group: m.values.group,
-        count: m.photos.length,
-        cover: m.photos[0].url,
-        photos: q.id ? m.photos : undefined,
-      }));
+    const pages = Math.ceil(rows.length / 20),
+      page = Math.max(1, Math.min(pages, Math.trunc(Number(q.page) || 1)));
+    const start = (page - 1) * 20;
+    const items = rows.slice(start, start + 20).map((m) => ({
+      id: m.id,
+      name: m.name,
+      group: m.values.group,
+      count: m.photos.length,
+      cover: m.photos[0].url,
+      photos: q.id ? m.photos : undefined,
+    }));
     return c.json({
       items,
       total: rows.length,
-      pages: Math.ceil(rows.length / 20),
+      pages,
+      page,
       options,
       contact: process.env.PHOTO_CONTACT || "请联系站点管理员获取口令",
     });

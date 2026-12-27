@@ -339,6 +339,31 @@
           gap: 6px;
         }
       }
+      footer,
+      .jump,
+      .tabs {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .jump input {
+        width: 80px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        background: white;
+      }
+      .tabs {
+        margin: 16px 0;
+      }
+      .tabs button {
+        padding: 7px 12px;
+        border: 1px solid var(--line);
+      }
+      .tabs button.active {
+        background: #302e2a;
+        color: white;
+      }
     </style>
     <style>
       #filters {
@@ -403,7 +428,7 @@
             <h1>{{modes[mode]}}</h1>
             <p id="summary">
               {{data.total}} 位成员 ·
-              {{mode==='live'?'当前头像与队服照':'本地留存原图需凭口令下载'}}
+              {{mode==='live'?'头像、历年公式照与队服照':'本地留存原图需凭口令下载'}}
             </p>
           </div>
           <button v-if="filtered" class="pill" @click="clear">清空筛选</button>
@@ -468,6 +493,16 @@
           ><button id="next" :disabled="page>=data.pages" @click="turn(1)">
             下一页
           </button>
+          <form class="jump" @submit.prevent="go">
+            <input
+              type="number"
+              inputmode="numeric"
+              aria-label="跳转页码"
+              placeholder="页码"
+              v-model="jump"
+              required
+            /><button>跳转</button>
+          </form>
         </footer>
       </main>
       <dialog id="detail" ref="detail">
@@ -475,9 +510,19 @@
           <h2>{{member.name}}　·　{{member.group}}</h2>
           <button id="close" @click="detail.close()">×</button>
         </div>
+        <div class="tabs">
+          <button
+            v-for="tab in ['全部','头像','历年公式照','队服照']"
+            :class="{active:category===tab}"
+            @click="category=tab"
+          >
+            {{tab}} {{byTab(tab).length}}
+          </button>
+        </div>
         <div class="grid">
           <component
-            v-for="p in member.photos"
+            v-for="p in byTab(category)"
+            :key="p.url||p.key"
             :is="p.url?'a':'button'"
             class="card"
             :href="p.url||undefined"
@@ -486,11 +531,11 @@
             @click="!p.url&&ask(p.key)"
             ><div class="tile">
               <img v-if="p.url" :src="p.url" loading="lazy" /><em
-                >{{p.url?(p.official?'官网采集':'原库收录'):states[p.state]}}</em
+                >{{p.url?(p.source||'原库收录'):states[p.state]}}</em
               >
             </div>
             <div class="spread">
-              <b>{{labels[p.kind]}}</b
+              <b>{{p.year||""}} {{labels[p.kind]}}</b
               ><small>{{p.url?'查看原图 ↗':'口令下载'}}</small>
             </div></component
           >

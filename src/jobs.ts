@@ -1,3 +1,4 @@
+import {unionCatalog} from "./union.ts"
 import { checkpoint } from "./checkpoint.ts";
 import { profiles } from "./profiles.ts";
 import { roster } from "./photos.ts";
@@ -9,7 +10,7 @@ import { archive, partner } from "./partner.ts";
 import { fans } from "./fans.ts";
 import { official, observe, opt } from "./photos.ts";
 import { apply, build } from "./identity.ts";
-import { catalog, recheck, seed } from "./library.ts";
+import { recheck, seed } from "./library.ts";
 process.umask(0o077);
 const job = process.argv[2];
 async function main() {
@@ -69,7 +70,7 @@ async function main() {
         if (!b) throw Error("不能发布部分批次");
         await recheck(b);
       }
-      const people = catalog();
+      const people = unionCatalog();
       if (!people.length) throw Error("空目录");
       store("local/catalog.json", JSON.stringify(people));
       break;
