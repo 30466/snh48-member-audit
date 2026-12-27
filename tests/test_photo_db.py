@@ -92,6 +92,17 @@ class MySQL(unittest.TestCase):
             query(migration.read_text())
         with tempfile.TemporaryDirectory() as temp, patch.object(db,'sql',query), redirect_stdout(io.StringIO()):
             root = Path(temp)
+            from member_audit import source_export, fans
+            from test_fans import PARTS
+            self.assertEqual(fans.stage('a'*64,PARTS),1)
+            self.assertEqual(fans.stage('a'*64,PARTS),1)
+            self.assertEqual(query('SELECT COUNT(*) FROM fan_slots'),'2')
+            self.assertEqual(query('SELECT COUNT(member_id) FROM fan_members'),'0')
+            from datetime import datetime, timezone
+            with patch.object(db, 'LOCAL', root):
+                source_export.archive(json.dumps(member(1)).encode(),'test',datetime.now(timezone.utc))
+                self.assertEqual(query('SELECT COUNT(*) FROM source_export_images'),'4')
+                self.assertEqual(query('SELECT COUNT(*) FROM member_snapshot'),'0')
             orig = root/'original'
             db.store(orig/'members.jsonl',json.dumps(member(1)).encode())
             observations = [dict(status='404',url=url,observed=WHEN) for url in {r[2] for r in split_links(member(1))}]

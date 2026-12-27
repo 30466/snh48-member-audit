@@ -129,3 +129,15 @@ ORDER BY h.source_url,h.observed_at;
 ### V5 · CP 只读相册
 
 Flyway 迁移创建 cp_gallery。向 CP 的独立读账号授予该视图的 SELECT 即可，无需开放成员原表或文件路径。视图直接读取 V4 历史，按地址最近检测结果排除失效和换图旧版本，同一成员同类同内容只保留一个地址。仅含头像、全身照和队服，不包含历年公式照。与 V3 手动发布相互独立，每周采集提交后自动可见。停用时移除 CP 端 PHOTO_DB 配置并重启即可。
+
+### V6、V7 · 分来源保存
+
+V6 使用 fan_catalogs 保存索引摘要与地址，fan_members 和 fan_identities 记录站内身份，fan_versions、fan_editions 记录每个版本和所属队伍。fan_slots 记录图片位置，fan_downloads 逐次追加地址、采集时间、结果与文件摘要。相同字节可复用 photo_files，不能据此合并人物。源站仅给出版本时 published_on 为空。V7 清空首次试跑的候选关联，采集不再读取成员原表做匹配。V5 视图不包含粉丝站。
+
+V7 的 source_exports、source_export_members、source_export_images 分别保存原库导出批次、成员原始 JSON、图片链接位置。已有 original_photos、captured_photos 与旧快照原样保留。新表需为本机图片库写入账号逐表授予 SELECT、INSERT，不授予 CP 账号访问新表的权限。
+
+后续工作按顺序进行
+
+1. 三个来源独立完成下载、失败清单、校验与备份恢复演练。
+2. 再核对繁简体、旧名、同名与历史 SID。处理冲突时保留原始署名和各来源记录，无法可靠判断的交给维护者复核。
+3. 确认映射和展示授权后再发布。CP 退役旧图片表、字段前需切断旧接口的回退依赖，使用单独的 CP Flyway 迁移，仅适用于自管副本，不修改合作方库。

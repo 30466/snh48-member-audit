@@ -118,3 +118,17 @@ systemctl daemon-reload
 systemctl enable --now snh48-photos.timer
 systemctl list-timers snh48-photos.timer
 ```
+
+## 只采集，暂不合并
+
+三个入口分开运行。数据和清单仅保存在本机 local/ 及独立图片库中。此阶段不要调用原来的“更新图片库”发布流程。
+
+| 入口 | 范围 | 本地结果 |
+| --- | --- | --- |
+| 采集原库.command | 只读 cp_local 成员表，保留每个图片位置和时间 | local/source-exports/UTC时间/ |
+| 采集官网.command | 当前官网名单、头像和队服原图 | local/official-runs/UTC时间/ |
+| 采集粉丝站.command | 粉丝站版本、历史身份、图片和状态 | local/fans/、local/images/ 和 fan_* 表 |
+
+原库默认采用本机副本。需要指定另一份获准读取的成员库时，单独配置权限 600 的 MySQL 客户端配置文件，账号只需成员表 SELECT。使用 python3 -m member_audit.source_export --database 库名 --config 配置路径 --images 。省略 --images 只保存成员资料和图片地址。每次创建新的快照，不覆盖旧记录。采集时间统一保存 UTC，不能用来推断照片发布日期。
+
+粉丝站首次采集时间较长。再次双击会刷新公开索引并跳过已有的成功记录。可在终端指定 --resume 沿用最近索引，--limit 100 限定本次请求数量，--index-only 仅保存索引。--retry 用于手工复查失效地址。遇到 403、429、503 停止，不绕过访问限制。原图仅作本地归档，暂不发布到图库或 CP。每周任务如仅需采集官网，指定采集官网.command，勿与原发布任务重复运行。

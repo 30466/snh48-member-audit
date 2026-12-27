@@ -36,3 +36,8 @@
 !/weekly.service
 !/weekly.timer
 !/db/migration/V5__cp_gallery.sql
+!/db/migration/V6__fan_archive.sql
+!/db/migration/V7__isolate_collection.sql
+!/采集粉丝站.command
+!/采集官网.command
+!/采集原库.command

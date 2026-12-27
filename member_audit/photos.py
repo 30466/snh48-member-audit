@@ -130,6 +130,7 @@ def main():
         parser.error('未在官网快照找到指定 SID')
     folder = args.output
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    store(folder/'roster.json', json.dumps(roster, ensure_ascii=False).encode())
     when = datetime.now(timezone.utc).isoformat(timespec='seconds')
     with ThreadPoolExecutor(max_workers=5) as pool:
         jobs = [pool.submit(collect, host, members, folder) for host, members in by_host.items()]
