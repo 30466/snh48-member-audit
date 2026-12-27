@@ -3,7 +3,7 @@ import { createApp, ref, computed, watch } from "vue";
 createApp({
   setup() {
     const expanded = ref(false),
-      jump = ref(""),
+      jump = ref("1"),
       category = ref("全部");
     const fields = {
       group: "团体",
@@ -96,14 +96,19 @@ createApp({
           (tab === "头像" && p.kind === "portrait_history"),
       );
     }
-    function go() {
-      const n = Number(jump.value);
-      if (Number.isInteger(n) && jump.value !== "")
-        turn(Math.min(data.value.pages, Math.max(1, n)) - page.value);
-      jump.value = "";
+    function resetPage() {
+      jump.value = String(page.value);
+    }
+    function go(event: FocusEvent) {
+      const value = jump.value.trim();
+      resetPage();
+      if (event.relatedTarget instanceof HTMLButtonElement || !/^\d+$/.test(value)) return;
+      const target = Math.min(data.value.pages, Math.max(1, Number(value)));
+      if (target !== page.value) turn(target - page.value);
     }
     function turn(n: number) {
-      page.value += n;
+      page.value = Math.min(data.value.pages, Math.max(1, page.value + n));
+      resetPage();
       window.scrollTo(0, 0);
     }
     watch(term, () => (page.value = 1));
@@ -127,7 +132,7 @@ createApp({
               if (seq === id) {
                 data.value = body;
                 page.value = body.page;
-                jump.value = "";
+                resetPage();
                 error.value = "";
               }
             } catch {
@@ -194,6 +199,7 @@ createApp({
       switchMode,
       byTab,
       jump,
+      resetPage,
       go,
       category,
       fields,

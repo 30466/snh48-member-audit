@@ -206,14 +206,6 @@
         justify-content: center;
         padding: 30px 0 48px;
       }
-      footer span {
-        font:
-          14px ui-monospace,
-          monospace;
-      }
-      footer button {
-        padding: 7px 16px;
-      }
       #notice {
         text-align: center;
         border-top: 1px solid var(--line);
@@ -339,19 +331,41 @@
           gap: 6px;
         }
       }
-      footer,
-      .jump,
       .tabs {
         display: flex;
         gap: 8px;
         align-items: center;
         flex-wrap: wrap;
       }
+      footer {
+        gap: clamp(8px, 2.5vw, 16px);
+        font-variant-numeric: tabular-nums;
+      }
+      footer button,
+      footer input {
+        box-sizing: border-box;
+        height: 42px;
+        padding: 0 clamp(8px, 3vw, 16px);
+        white-space: nowrap;
+      }
+      .jump {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 16px;
+      }
       .jump input {
-        width: 80px;
-        padding: 8px;
-        border: 1px solid var(--line);
-        background: white;
+        width: 6ch;
+        padding: 0 4px;
+        text-align: center;
+        font-weight: 600;
+      }
+      .jump input:hover {
+        border-color: var(--rust);
+      }
+      .jump span {
+        color: var(--muted);
+        white-space: nowrap;
       }
       .tabs {
         margin: 16px 0;
@@ -640,22 +654,25 @@
             </div>
           </button>
         </div>
-        <footer v-if="data.pages>1">
-          <button :disabled="page<=1" @click="turn(-1)">上一页</button
-          ><span>{{page}} / {{data.pages}}</span
-          ><button id="next" :disabled="page>=data.pages" @click="turn(1)">
-            下一页
-          </button>
-          <form class="jump" @submit.prevent="go">
+        <footer v-if="data.pages>1" aria-label="分页">
+          <button :disabled="page<=1" @pointerdown="resetPage" @click="turn(-1)">上一页</button>
+          <div class="jump">
             <input
-              type="number"
+              type="text"
               inputmode="numeric"
-              aria-label="跳转页码"
-              placeholder="页码"
+              enterkeyhint="go"
+              autocomplete="off"
+              aria-label="当前页码，修改后按回车跳转"
+              title="输入页码，按回车跳转"
               v-model="jump"
-              required
-            /><button>跳转</button>
-          </form>
+              @focus="$event.target.select()"
+              @keydown.enter.prevent="$event.target.blur()"
+              @keydown.esc.prevent="resetPage(); $event.target.blur()"
+              @blur="go"
+            />
+            <span>/ {{data.pages}}</span>
+          </div>
+          <button id="next" :disabled="page>=data.pages" @pointerdown="resetPage" @click="turn(1)">下一页</button>
         </footer>
       </main>
       <dialog id="detail" ref="detail">
