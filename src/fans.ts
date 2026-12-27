@@ -176,7 +176,16 @@ export async function fans() {
   const statuses = process.argv.includes("--retry")
     ? "'ok'"
     : "'ok','404','410','invalid'";
-  const paths = sql(
+  const priority = sql(
+    "SELECT source_path FROM (SELECT s.source_path,ROW_NUMBER() OVER(PARTITION BY s.fan_sid ORDER BY s.slot<>'DTM',v.version_year DESC,s.source_path) AS seq, s.slot FROM fan_slots s JOIN fan_versions v USING(catalog_id,version_code) WHERE s.catalog_id=" +
+      cid +
+      " AND NOT EXISTS (SELECT 1 FROM fan_downloads d WHERE s.source_path=d.source_path AND d.fetch_status IN (" +
+      statuses +
+      ")) AND NOT EXISTS (SELECT 1 FROM fan_slots p JOIN fan_downloads d ON d.source_path=p.source_path WHERE p.catalog_id=s.catalog_id AND p.fan_sid=s.fan_sid AND p.slot='DTM' AND d.file_sha IS NOT NULL) ) missing GROUP BY source_path ORDER BY MIN(seq),source_path",
+  )
+    .split("\n")
+    .filter(Boolean);
+  const rest = sql(
     "SELECT DISTINCT s.source_path FROM fan_slots s WHERE catalog_id=" +
       cid +
       " AND NOT EXISTS (SELECT 1 FROM fan_downloads d WHERE s.source_path=d.source_path AND d.fetch_status IN (" +
@@ -185,6 +194,7 @@ export async function fans() {
   )
     .split("\n")
     .filter(Boolean);
+  const paths = [...new Set([...priority, ...rest])];
   let i = 0;
   for (const path of paths.slice(0, Number(opt("--limit")) || paths.length)) {
     if (!/^image\/[\w./-]+$/.test(path) || path.includes(".."))

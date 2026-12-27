@@ -5,7 +5,7 @@ export function queries(e: number, b: number, c: number) {
       profile->'$."所属队伍"',profile->'$."期数"',profile->'$."入团时间"',f.storage_path)
       FROM source_export_members m LEFT JOIN original_photos o ON o.member_id=m.source_member_id
       AND o.kind='avatar' AND o.position_no=1 AND o.original_path=profile->>'$."头像"'
-      LEFT JOIN photo_files f ON f.sha256=o.file_sha WHERE export_id=${e}`,
+      LEFT JOIN photo_files f ON f.sha256=COALESCE(o.file_sha,(SELECT file_sha FROM link_checks WHERE url_key=UNHEX(SHA2(o.original_path,256)) AND file_sha IS NOT NULL ORDER BY id DESC LIMIT 1)) WHERE export_id=${e}`,
     `SELECT JSON_ARRAY(m.sid,official_name,group_code,f.storage_path)
       FROM batch_members m LEFT JOIN captured_photos p ON p.batch_id=m.batch_id AND p.sid=m.sid AND p.kind='avatar'
       LEFT JOIN photo_files f ON f.sha256=p.file_sha WHERE m.batch_id=${b}`,

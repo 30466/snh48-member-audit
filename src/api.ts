@@ -37,7 +37,9 @@ export function reviewApp(initial: State, save = apply, port = 18809) {
       "Content-Type": "image/" + path.split(".")[1].replace("jpg", "jpeg"),
     });
   });
-  app.get("/state", (c) => c.json(state));
+  app.get("/state", (c) =>
+    c.json(save === apply ? (state = build(false)) : state),
+  );
   app.post("/decision", bodyLimit({ maxSize: 4096 }), async (c) => {
     try {
       const { key, target, note, prev, batch } = (await c.req.json()) as {

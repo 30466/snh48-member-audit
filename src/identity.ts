@@ -11,7 +11,7 @@ export const norm = (s: string) =>
       .normalize("NFKC")
       .replace(/\s/g, ""),
   ).toLowerCase();
-const rule = 3;
+const rule = 4;
 export function resolve(nodes: State["nodes"]) {
   const keys = Object.keys(nodes),
     linked = new Set<string>(),
@@ -25,7 +25,19 @@ export function resolve(nodes: State["nodes"]) {
     const matches = ids.filter((t) => t.startsWith("R") && same.includes(t));
     const candidates = [...new Set([...same, ...ids])].filter((t) => t !== k);
     if (ids.some((t) => !same.includes(t))) a.tags.push("编号冲突");
-    if (same.some((t) => same.some((u) => u !== t && u[0] === t[0])))
+    const owners = same.filter((t) => t.startsWith("R"));
+    const multi =
+      owners.length === 1 &&
+      new Set(same.filter((t) => !t.startsWith("R")).map((t) => t.slice(1)))
+        .size >= 2 &&
+      !same.some((t) =>
+        keys.some(
+          (u) =>
+            nodes[u].norm !== a.norm &&
+            nodes[t].ids.some((id) => nodes[u].ids.includes(id)),
+        ),
+      );
+    if (!multi && same.some((t) => same.some((u) => u !== t && u[0] === t[0])))
       a.tags.push("同名");
     a.candidates = candidates.sort(
       (x, y) => Number(y.startsWith("R")) - Number(x.startsWith("R")),
@@ -44,19 +56,21 @@ export function resolve(nodes: State["nodes"]) {
     const raw = candidates
       .filter((t) => t.startsWith("R"))
       .map((t) => Number(t.slice(1)));
-    if (!conflict && matches.length === 1) {
-      a.auto = matches[0];
+    if (multi || (!conflict && matches.length === 1)) {
+      a.auto = multi ? owners[0] : matches[0];
       linked.add(a.auto);
     } else a.tags.push("外站待定");
-    a.reason = conflict
-      ? "编号冲突"
-      : a.auto
-        ? "编号与姓名吻合"
-        : raw.length > 1
-          ? "同名多条"
-          : raw.length
-            ? "仅姓名吻合"
-            : "原库无候选";
+    a.reason = multi
+      ? "原库唯一同名，外站多 SID"
+      : conflict
+        ? "编号冲突"
+        : a.auto
+          ? "编号与姓名吻合"
+          : raw.length > 1
+            ? "同名多条"
+            : raw.length
+              ? "仅姓名吻合"
+              : "原库无候选";
     const s = k.slice(1),
       o = k.startsWith("O");
     rows.push([
@@ -215,7 +229,7 @@ export function apply(state: State, data: Changes, sqlRunner = sql) {
     !Array.isArray(data.batch) ||
     (JSON.stringify(batch) !== JSON.stringify(data.batch) &&
       !(
-        data.batch[3] === 2 &&
+        [2, 3].includes(data.batch[3]) &&
         JSON.stringify(data.batch.slice(0, 3)) ===
           JSON.stringify(batch.slice(0, 3))
       ))

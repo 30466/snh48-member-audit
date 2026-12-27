@@ -33,7 +33,7 @@ function sample(): State {
       O2: row("吴亚", "2"),
       F3: row("李沐謠", "3"),
     },
-    batch: [1, 1, 1, 3],
+    batch: [1, 1, 1, 4],
     saved: {},
   };
 }
@@ -41,7 +41,8 @@ test("保留同名记录和三源并集", () => {
   const s = sample();
   resolve(s.nodes);
   assert.equal(s.nodes.F1.auto, "R1");
-  assert.equal(s.nodes.O2.auto, "");
+  assert.equal(s.nodes.O2.auto, "R1");
+  assert.deepEqual(s.nodes.R1.tags, []);
   assert.equal(roots(s).F3, "F3");
   assert.equal(norm("譚 思慧"), "谭思慧");
   s.saved.R1 = { target: "F1", prev: 0, note: "", at: "" };
@@ -83,7 +84,7 @@ async function post(app: ReturnType<typeof reviewApp>, origin: string) {
       target: "R1",
       note: "样本",
       prev: 0,
-      batch: [1, 1, 1, 3],
+      batch: [1, 1, 1, 4],
     }),
   });
 }
@@ -134,3 +135,11 @@ test(
     }
   },
 );
+
+test("原库同名多条时不执行多号自动关联", () => {
+  const s = sample();
+  s.nodes.R2 = row("吴亚", "9");
+  resolve(s.nodes);
+  assert.equal(s.nodes.O2.auto, "");
+  assert.ok(s.nodes.R2.tags.includes("同名"));
+});
