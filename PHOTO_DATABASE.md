@@ -12,7 +12,7 @@
 4. 粉丝站使用 fan_catalogs、fan_members、fan_identities、fan_versions、fan_editions、fan_slots、fan_downloads。只解析公开数据，不执行远端 JS。node src/jobs.ts fans --verify local/fans/索引哈希 可逐项对照本机已保存目录。
 5. source_exports、source_export_members、source_export_images 保留每次原库资料及图片地址。失败的下载也保留观察结果。
 6. 三源入库后运行 node src/jobs.ts mapping，或重启核对服务。identity_links 的规则 3 为 TS 实现，按原库批次、官网批次、粉丝目录、规则版本查询。历史规则 1 和 2 保留。姓名转换、编号和历史号共同判断，冲突、单独同名不自动关联。R 是原库唯一ID，O 是官网 SID，F 是粉丝主号。口袋 ID 仅作复核依据。
-7. identity_decisions 保存确认时间、入库时间、来源及目标签名、备注和上一条记录。来源及目标编号、规范名与原库口袋号仍一致才复用。local/identity-union.json 保存当前批次所有来源的最终归属，尚未确认的独立保留。核对页为启动时的批次，刷新采集后请重启服务。相册重建时合并三源已验证照片。
+7. identity_decisions 保存确认时间、入库时间、来源及目标签名、备注和上一条记录。来源及目标编号、规范名与原库口袋号仍一致才复用。local/identity-union.json 保存当前批次所有来源的最终归属，尚未确认的独立保留。核对页为启动时的批次，刷新采集后请重启服务。相册重建时合并三源照片，尚未下载的图片可直接使用来源链接。
 
 ## 合作者备份
 

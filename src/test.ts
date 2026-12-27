@@ -159,6 +159,25 @@ test(
           photos.find((p) => p.sha === "a".repeat(64)).variants[0].source,
           "粉丝站",
         );
+        q(`INSERT INTO fan_slots VALUES(1,3,'v','T','DFB','image/pending.jpg'),(1,3,'v','T','DFC','image/dead.jpg');
+        INSERT INTO fan_downloads(source_path,observed_at,fetch_status) VALUES('image/dead.jpg',NOW(),'404');
+        INSERT INTO source_export_images VALUES(2,1,'avatar',1,'https://source.48.cn/pending.jpg');`);
+        const before = (await unionCatalog(q)).flatMap((m) => m.photos);
+        assert.equal(before.length, 5);
+        assert.equal(
+          before.filter(
+            (p) =>
+              p.pending && p.state === "live" && p.url.endsWith("/pending.jpg"),
+          ).length,
+          2,
+        );
+        q(
+          "INSERT INTO fan_downloads(source_path,observed_at,fetch_status,file_sha) VALUES('image/pending.jpg',NOW(),'ok',REPEAT('a',64))",
+        );
+        assert.equal(
+          (await unionCatalog(q)).flatMap((m) => m.photos).length,
+          4,
+        );
       } finally {
         process.chdir(original);
         fs.rmSync(folder, { recursive: true, force: true });

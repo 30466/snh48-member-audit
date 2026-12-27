@@ -67,13 +67,14 @@ export async function unionCatalog(run = sql) {
     r: Observation,
     extra: object = {},
   ) {
-    if (!url || r.status !== "ok" || !r.sha) return;
+    if (!url || !["ok", "pending"].includes(r.status) || !r.sha) return;
     if (!links.has(r.sha)) links.set(r.sha, new Set());
     links.get(r.sha)!.add(url);
     ensure(key).photos.push({
       kind,
       url,
       sha: r.sha,
+      pending: r.status === "pending" || undefined,
       path: r.path,
       time: r.time,
       day: r.time.slice(0, 10),
@@ -108,6 +109,27 @@ export async function unionCatalog(run = sql) {
       kind === "full_body" && pos <= 4 ? { slot: "DF" + "ABCD"[pos - 1] } : {},
     );
   }
+  // Use a URL as the temporary identity only until the first observation.
+  // A failed download is an observation too; never resurrect it as pending.
+  function pending(url: string): Observation {
+    return { url, time: "", status: "pending", sha: url };
+  }
+  const checked = latest(logs);
+  for (const [id, kind, pos, raw] of read(
+    "SELECT DISTINCT JSON_ARRAY(source_member_id,kind,position_no,source_url) FROM source_export_images",
+  )) {
+    const url = address(raw);
+    if (url && !checked.has(url))
+      attach(
+        "R" + id,
+        url,
+        kind,
+        pending(url),
+        kind === "full_body" && pos <= 4
+          ? { slot: "DF" + "ABCD"[pos - 1] }
+          : {},
+      );
+  }
   const fans = new Map<string, Map<string, Observation>>();
   for (const [u, time, status, sha, path] of read(
     "SELECT JSON_ARRAY(source_path,observed_at,fetch_status,file_sha,storage_path) FROM fan_downloads JOIN (SELECT MAX(id) id FROM fan_downloads GROUP BY source_path,file_sha) latest USING(id) LEFT JOIN photo_files ON sha256=file_sha ORDER BY id",
@@ -125,7 +147,7 @@ export async function unionCatalog(run = sql) {
       key = "F" + sid;
     if (!url) continue;
     ensure(key, name);
-    for (const r of fans.get(url)?.values() || [])
+    for (const r of fans.get(url)?.values() ?? [pending(url)])
       attach(
         key,
         url,
@@ -154,7 +176,8 @@ export async function unionCatalog(run = sql) {
         b.time.localeCompare(a.time),
     )) {
       const version = last.get(p.url);
-      if (version?.sha !== p.sha || version?.status !== "ok") p.url = null;
+      if (!p.pending && (version?.sha !== p.sha || version?.status !== "ok"))
+        p.url = null;
       const first = seen.get(p.sha);
       if (first) {
         if (!first.variants) first.variants = [];
@@ -172,7 +195,9 @@ export async function unionCatalog(run = sql) {
           first.variants.push(p);
         continue;
       }
-      const picked = choose(p.sha, [...links.get(p.sha)!], last);
+      const picked = p.pending
+        ? { state: "live", url: p.url }
+        : choose(p.sha, [...links.get(p.sha)!], last);
       if (!picked || (!picked.url && !(await preview("local", p.sha, p.path))))
         continue;
       seen.set(p.sha, { ...p, state: picked.state, url: p.url || picked.url });
