@@ -10,12 +10,14 @@ echo '1  官网对比上一次快照（默认）'
 echo '2  官网对比本机 MySQL 只读副本'
 echo '3  仅采集官网快照'
 echo '4  运行合成示例（离线）'
+echo '5  采集当前官网照片并生成离线相册（约数百 MB）'
 read -r -p '请选择 [1] ' mode
 mode=${mode:-1}
 case "$mode" in
   1|2|3) ;;
   4) python3 -m member_audit compare --demo -o "$report"; open "$report"; exit ;;
-  *) echo '请选择 1 到 4'; exit 1 ;;
+  5) python3 -m member_audit.photos -o "$out/官网照片-$stamp"; open "$out/官网照片-$stamp/相册.html"; exit ;;
+  *) echo '请选择 1 到 5'; exit 1 ;;
 esac
 prior=''
 for file in "$out"/官网-[0-9]*.json; do

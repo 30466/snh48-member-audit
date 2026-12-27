@@ -56,3 +56,20 @@ python3 -m unittest discover -s tests -v
 ```
 
 测试只用合成记录，无需联网、真实数据库或凭据。若官网结构变化、总数不符、出现重复官网 SID 或本地唯一 ID，程序停止，保留已有报告。请核对来源后再调整读取规则。
+
+## 官网照片和离线相册
+
+在「核对成员.command」选 5，或在终端执行以下命令。输出目录必须是新目录，建议放在仓库外。全册可能占用数百 MB，先用指定 SID 小范围核对。
+
+```bash
+python3 -m member_audit.photos --sid 10341 -o "$HOME/Documents/成员资料核对/单人照片-$(date +%s)"
+python3 -m member_audit.photos -o "$HOME/Documents/成员资料核对/官网照片-$(date +%s)"
+```
+
+可加 `--snapshot 名册快照.json` 沿用之前的名册。快照只确定人员范围，图片取自执行当天。五个团的[官网成员详情脚本](https://www.snh48.com/js/member_details.js)按 SID 加载一个头像和四张队服照。SNH、BEJ、GNZ、CKG、CGT 分别使用各团域名。[IDOLS FT](https://idft.snh48.com/js/member-detail.js) 使用独立域名和单数 image 路径，SHY 只核对集团站。每站串行，有请求间隔，遇到拒绝或限流停止该站。只请求页面使用的图片位，不枚举其他编号。
+
+- 双击输出目录的「相册.html」离线查看。可搜姓名、SID、团体及缺图状态，点击看原图。
+- `photos.json` 记录来源、编号、位置、采集时间和内容 SHA-256。图片按内容保存到同目录 `images/`。再次采集使用新目录，避免固定地址换图覆盖旧图。
+- `portrait` 是官网头像，`uniform` 是官网队服照，对应旧库全身照。它们都表示官网当时展示的内容。采集日、文件更新时间、文件名不能证明拍摄年月。
+- 404、网络失败、默认图和非图片响应单独标记。相同文件出现在不同 SID 下标为 shared，保留供核对。缺图不能推断退团。该工具不写数据库，不发布照片，不向 CP 发送请求。
+- [48fans 旧图集](https://github.com/48fans/profile-images/tree/master/SNH48)只按名字收录部分早期成员。历史图需要独立核实人物、日期和使用许可，工具不自动合并。
