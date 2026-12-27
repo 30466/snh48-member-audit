@@ -1,3 +1,6 @@
+import { checkpoint } from "./checkpoint.ts";
+import { profiles } from "./profiles.ts";
+import { roster } from "./photos.ts";
 import { report } from "./compare.ts";
 import fs from "node:fs";
 import { homedir } from "node:os";
@@ -11,6 +14,12 @@ process.umask(0o077);
 const job = process.argv[2];
 async function main() {
   switch (job) {
+    case "profiles":
+      return profiles(await roster());
+    case "checkpoint":
+      if (!process.argv.includes("--confirmed"))
+        throw Error("需确认本轮已核对");
+      return checkpoint(build());
     case "compare":
       return report();
     case "validate":

@@ -1,3 +1,4 @@
+import { profiles } from "./profiles.ts";
 import fs from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { hash, store, insert, sql, read } from "./db.ts";
@@ -195,6 +196,7 @@ export async function official() {
     (r) => !ids.length || ids.includes(String(r.sid)),
   );
   if (!people.length) throw Error("无成员");
+  if (!ids.length) profiles(people);
   const prev = index(),
     rows: any[] = [],
     dir = opt("-o") || "local/official-runs/" + Date.now(),

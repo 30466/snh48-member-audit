@@ -18,6 +18,7 @@ export type Decision = {
   prev: number;
 };
 export type State = {
+  pending?: string[];
   batch: number[];
   nodes: Record<string, Entry>;
   saved: Record<string, Decision>;

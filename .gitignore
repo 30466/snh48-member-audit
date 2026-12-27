@@ -43,3 +43,5 @@
 !/src/
 !/src/*.ts
 !/src/*.html
+!/db/migration/V11__profiles_and_checkpoint.sql
+!/mapping-baseline.json

@@ -198,8 +198,7 @@
   <body>
     <div id="app" v-cloak>
       <header>
-        <b>三源档案　/　成员核对</b
-        ><span>已确认 {{done}} / {{queue.length}}</span
+        <b>三源档案　/　成员核对</b><span>当前列表 {{list.length}} 条</span
         ><strong class="push">{{msg}}</strong
         ><button @click="download">导出确认记录</button>
       </header>
@@ -211,7 +210,6 @@
             <option v-for="s in scopes">{{s}}</option>
           </select>
           <div>{{list.length}} 条记录</div>
-          <progress :value="done" :max="queue.length"></progress>
           <div id="list">
             <button
               v-for="k in list"
@@ -255,6 +253,16 @@
               <b>{{nodes[k].name}}</b>
               <div>SID {{nodes[k].ids.join(' / ')||'未填'}}</div>
               <p>{{nodes[k].info}}</p>
+              <details v-if="k.startsWith('O')" @toggle="load(k)" :key="k">
+                <summary>官网详细资料</summary>
+                <p v-if="!details[k]">暂无资料或加载中</p>
+                <p
+                  v-for="(v,field) in details[k]"
+                  style="white-space: pre-line"
+                >
+                  {{field}} · {{v}}
+                </p>
+              </details>
               <div v-if="saved[k]||nodes[k].auto">
                 → {{label(saved[k]?.target||nodes[k].auto)}}
               </div>
@@ -286,7 +294,9 @@
             确认后直接写入本地数据库，重新选择可更正，保留历史。照片优先读取本地存档，部分图片来自粉丝站。
           </p>
         </section>
-        <section v-else>没有符合条件的记录</section>
+        <section v-else>
+          当前没有待处理记录，可切换到「所有来源」查看详情
+        </section>
       </main>
       <dialog ref="dialog" @click="$refs.dialog.close()">
         <img v-if="zoom" :src="zoom" referrerpolicy="no-referrer" />

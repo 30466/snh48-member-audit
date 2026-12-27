@@ -3,11 +3,13 @@ import type { State, Decision } from "./shared.ts";
 async function start() {
   const {
     batch,
+    pending,
     nodes,
     saved: initial,
   }: State = await (await fetch("/state")).json();
   const saved = ref(initial),
     scopes = [
+      "新增与变化",
       "需核对",
       "尚未判断",
       "同名",
@@ -44,6 +46,10 @@ async function start() {
       .includes(q.trim().toLowerCase());
   const list = computed(() => {
     const s = scope.value;
+    if (s === "新增与变化")
+      return (pending ?? queue).filter(
+        (k) => !saved.value[k] && match(k, search.value),
+      );
     return (s === "所有来源" || s === "已判断" ? keys : queue).filter(
       (k) =>
         match(k, search.value) &&
@@ -119,6 +125,40 @@ async function start() {
       busy.value = false;
     }
   }
+  const details = ref<Record<string, Record<string, string>>>({});
+  async function load(k: string) {
+    if (details.value[k]) return;
+    const res = await fetch("/profile/" + k.slice(1));
+    if (!res.ok) return;
+    const [at, p] = await res.json();
+    const labels: Record<string, string> = {
+      nickname: "昵称",
+      company: "公司",
+      birth_day: "生日",
+      join_day: "入团时间",
+      height: "身高",
+      blood_type: "血型",
+      birth_place: "出生地",
+      star_sign_12: "星座",
+      speciality: "特长",
+      hobby: "爱好",
+      experience: "经历",
+      catch_phrase: "口号",
+      ranking: "排名",
+      pname: "期数",
+      tname: "队伍",
+      pocket_id: "口袋 ID",
+      status: "状态码",
+    };
+    details.value[k] = {
+      采集时间: at + " UTC",
+      ...Object.fromEntries(
+        Object.keys(labels)
+          .filter((x) => p[x])
+          .map((x) => [labels[x], String(p[x]).replace(/<br\s*\/?>/gi, "\n")]),
+      ),
+    };
+  }
   function download() {
     const el = document.createElement("a");
     el.href = URL.createObjectURL(
@@ -130,6 +170,8 @@ async function start() {
   }
   createApp({
     setup: () => ({
+      details,
+      load,
       saved,
       scopes,
       current,

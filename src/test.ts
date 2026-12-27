@@ -1,3 +1,5 @@
+import { pending, signatures } from "./checkpoint.ts";
+import { profiles } from "./profiles.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { norm, resolve, apply, build } from "./identity.ts";
@@ -120,6 +122,14 @@ test(
       const folder = fs.mkdtempSync("/tmp/ts-test-");
       try {
         process.chdir(folder);
+        profiles(
+          [{ sid: "2", sname: "甲", ranking: "第1名", extra: "新字段" }],
+          q,
+        );
+        assert.equal(
+          q("SELECT JSON_LENGTH(profile) FROM official_profiles"),
+          "4",
+        );
         const state = build(true, q);
         const app = reviewApp(state, (s, d) => apply(s, d, q));
         assert.equal((await post(app, url)).status, 200);
@@ -142,4 +152,14 @@ test("原库同名多条时不执行多号自动关联", () => {
   resolve(s.nodes);
   assert.equal(s.nodes.O2.auto, "");
   assert.ok(s.nodes.R2.tags.includes("同名"));
+});
+test("复核基线忽略照片变动并提示新成员与换号", () => {
+  const s = sample();
+  resolve(s.nodes);
+  const base = signatures(s);
+  s.nodes.R1.img = "changed";
+  assert.deepEqual(pending(s, base), []);
+  s.nodes.R1.ids = ["7"];
+  s.nodes.O9 = row("新成员", "9");
+  assert.deepEqual(pending(s, base).sort(), ["O9", "R1"]);
 });

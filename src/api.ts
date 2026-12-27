@@ -1,3 +1,4 @@
+import { read } from "./db.ts";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { bodyLimit } from "hono/body-limit";
@@ -36,6 +37,16 @@ export function reviewApp(initial: State, save = apply, port = 18809) {
     return c.body(fs.readFileSync("local/" + path), 200, {
       "Content-Type": "image/" + path.split(".")[1].replace("jpg", "jpeg"),
     });
+  });
+  app.get("/profile/:sid", (c) => {
+    const sid = c.req.param("sid");
+    if (!/^\d+$/.test(sid)) return c.notFound();
+    const row = read(
+      "SELECT JSON_ARRAY(captured_at,profile) FROM official_profiles p JOIN official_profile_runs r ON p.run_id=r.id WHERE sid='" +
+        sid +
+        "' ORDER BY run_id DESC LIMIT 1",
+    )[0];
+    return row ? c.json(row) : c.notFound();
   });
   app.get("/state", (c) =>
     c.json(save === apply ? (state = build(false)) : state),

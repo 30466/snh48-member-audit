@@ -1,3 +1,4 @@
+import { pending } from "./checkpoint.ts";
 import { Converter } from "opencc-js";
 import { hash, insert, sql, store } from "./db.ts";
 import { queries } from "./queries.ts";
@@ -207,6 +208,10 @@ export function build(write = true, sqlRunner = sql): State {
       a.tags.push("旧映射变化");
     }
   }
+  const previous = read(
+    "SELECT JSON_ARRAY(records) FROM identity_checkpoints ORDER BY id DESC LIMIT 1",
+  )[0]?.[0];
+  if (previous) state.pending = pending(state, previous);
   if (write) publish(state);
   return state;
 }
