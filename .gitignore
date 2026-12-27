@@ -12,3 +12,18 @@
 !/.github/workflows/test.yml
 !/核对成员.command
 !/member_audit/gallery.html
+
+# Versioned structure only. No data or exports.
+!/db/
+!/db/migration/
+!/db/migration/V1__original_archive.sql
+!/db/migration/V2__official_captures.sql
+!/db/migration/V3__photo_selection.sql
+!/PHOTO_DATABASE.md
+/local/
+!/member_audit/photo_report.html
+!/db/migration/V4__append_only_link_history.sql
+!/member_audit/site.html
+!/requirements-site.txt
+!/更新图片库.command
+!/浏览图片库.command

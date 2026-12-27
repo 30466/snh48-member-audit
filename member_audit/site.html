@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>成员影像库 · SNH48 GROUP</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f7f3;color:#242522;font:15px/1.5 system-ui,sans-serif;--line:#dedbd3;--rust:#a6401c;--muted:#716f66}
+header{border-bottom:1px solid var(--line);background:#fffefb}header>div,main{width:min(1230px,92%);margin:auto}
+header>div,nav,form,footer,.spread,.brand,.tabs{display:flex;align-items:center;gap:16px}.brand{gap:12px}nav{gap:30px}
+header>div,.spread{justify-content:space-between}h1,h2,h3,.brand b{font-family:"Songti SC","STSong",serif;margin:0}
+.brand b{font-size:21px;letter-spacing:2px}.mark{width:32px;height:32px;color:var(--rust)}small,.kicker{color:var(--muted);font-size:12px}.kicker{font:600 11px/1.7 ui-monospace,monospace;letter-spacing:1.5px;color:var(--rust)}
+button,input,select,a{border-radius:3px;color:inherit;font:inherit}button,a{cursor:pointer}button{background:none;border:0;padding:0}button:disabled{opacity:.45;cursor:default}
+nav button{color:var(--muted);padding:23px 0 20px;border-bottom:3px solid transparent}nav button[aria-pressed=true]{border-color:var(--rust);color:var(--rust);font-weight:600}
+.intro{padding:34px 0 24px}h1{font-size:32px;letter-spacing:1px}p{color:var(--muted);margin:6px 0 0}
+form{gap:10px;align-self:flex-end}input,select,.pill,footer button{background:white;border:1px solid var(--line);padding:10px 14px;min-width:0}
+input{width:240px}input:focus,select:focus{outline:1px solid var(--rust)}input::placeholder{color:#88857d}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:27px 19px}
+.card{display:block;text-align:left;min-width:0;text-decoration:none}.tile{position:relative;display:grid;place-items:center;aspect-ratio:3/4;background:#ece9e2;overflow:hidden;border-radius:4px}
+.tile img{height:100%;width:100%;object-fit:contain;background:#fff;position:absolute;transition:transform .25s}.card:hover img{transform:scale(1.035)}.card:hover b{color:var(--rust)}
+.tile span{font:44px "Songti SC",serif;color:#a39c8d}.tile em{font:12px system-ui;position:absolute;bottom:9px;right:9px;padding:4px 8px;background:#fffffff0;color:#453f37;border-radius:2px}
+.card .spread{margin-top:9px;gap:4px}.card b{font-size:16px}.card small{white-space:nowrap}
+footer{justify-content:center;padding:30px 0 48px}footer span{font:14px ui-monospace,monospace}footer button{padding:7px 16px}
+#notice{text-align:center;border-top:1px solid var(--line);padding:90px 18px}#notice h2{font-size:24px}
+dialog{border:1px solid var(--line);border-radius:6px;max-height:90dvh;width:min(975px,94%);padding:22px;background:#fcfbf7;color:inherit}dialog::backdrop{background:#201e19a8}
+dialog h2{font-size:24px}dialog .grid{margin-top:20px;grid-template-columns:repeat(4,minmax(0,1fr))}#close{width:44px;height:44px;font-size:26px}
+#prompt{width:min(430px,94%)}#prompt form{flex-wrap:wrap;margin-top:14px}#prompt input{flex:1}#prompt .confirm{padding:10px 17px;background:var(--rust);color:white}
+[hidden]{display:none!important}
+@media(max-width:950px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.intro{display:block}form{margin-top:15px}input{flex:1}dialog .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:630px){body{font-size:14px}.brand b{font-size:17px;letter-spacing:0}.mark{width:23px}.brand,header>div{gap:7px}nav{gap:13px}nav button{padding:16px 0 13px;font-size:13px}.grid,dialog .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px}.intro{padding:19px 0}h1{font-size:26px}.card b{font-size:14px}.card small{font-size:11px}dialog{padding:12px}.tile em{font-size:11px;bottom:5px;right:5px}select{max-width:41%}input,select{padding:9px 8px}form{gap:6px}}
+</style></head>
+<body>
+<header><div><div class="brand"><svg class="mark" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M7 3h24v24H7zM2 8v24h24M7 21l8-8 7 7 4-4 5 5"/><circle cx="23" cy="10" r="2"/></svg><b>成员影像库</b></div><nav><button data-mode="live">成员相册</button><button data-mode="archive">失效存档</button></nav></div></header>
+<main>
+<div class="intro spread"><div><div class="kicker">SNH48 GROUP　/　PHOTO ARCHIVE</div><h1>成员相册</h1><p id="summary"></p></div>
+<form id="filters"><input type="search" aria-label="搜索成员" placeholder="搜索姓名或成员 ID"><select aria-label="所属团体"><option value="">全部团体</option></select></form></div>
+<div id="notice" hidden><h2></h2><p></p></div><div id="cards" class="grid"></div>
+<footer hidden><button id="prev">上一页</button><span></span><button id="next">下一页</button></footer>
+</main>
+<dialog id="detail"><div class="spread"><h2></h2><button aria-label="关闭相册" id="close">×</button></div><p></p><div class="grid"></div></dialog>
+<dialog id="prompt"><div class="spread"><h2>下载留存原图</h2><button aria-label="关闭下载" id="cancel">关闭</button></div><p id="contact"></p><p>每个 IP 每小时最多下载 50 张，口令错误 5 次后需稍候再试。</p>
+<form><input aria-label="下载口令" type="password" placeholder="下载口令" required maxlength="128"><button class="confirm">下载</button></form><p id="error" role="alert"></p></dialog>
+<script>
+const q=s=>document.querySelector(s),el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
+let mode='live',page=1,seq=0,timer,key
+const labels={avatar:'头像',full_body:'全身照',uniform_history:'历史队服',portrait_history:'历史公式照'}
+function cover(url,name,tag){
+ const tile=el('div','','tile');tile.append(el('span',url?'':name?.slice(0,1)))
+ if(url){const img=el('img');img.alt=name;img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>{img.remove();tile.firstChild.textContent=name?.slice(0,1)};img.src=url;tile.append(img)}
+ tile.append(el('em',tag));return tile
+}
+function caption(title,small){const box=el('div','','spread');box.append(el('b',title),el('small',small));return box}
+function notice(title,hint){q('#notice').hidden=false;q('#notice h2').textContent=title;q('#notice p').textContent=hint}
+async function read(params){const response=await fetch('/api/gallery?'+new URLSearchParams({mode,...params}));if(!response.ok)throw Error();return response.json()}
+async function load(){
+ const ticket=++seq,term=q('input').value.trim(),group=q('select').value
+ q('h1').textContent=mode==='live'?'成员相册':'失效存档'
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
+ try{
+  const data=await read({page,q:term,group});if(ticket!==seq)return
+  if(q('select').length===1)for(const g of data.groups)q('select').append(new Option(g,g))
+  q('#contact').textContent=data.contact
+  q('#summary').textContent=mode==='live'?data.total+' 位成员　·　点击照片打开来源网站原图':data.archive+' 张本地留存　·　仅凭口令下载'
+  q('#cards').replaceChildren();q('#notice').hidden=true
+  if(!data.total){
+   if(mode==='archive'&&!data.archive)notice('暂无失效存档','曾经保存过、后来链接失效或换图的照片会出现在这里。')
+   else notice('没有匹配的成员','请更换姓名或团体重试。')
+  }
+  for(const m of data.items){
+   const btn=el('button','','card')
+   btn.append(cover(m.cover,m.name,m.count+' 张'),caption(m.name,m.group))
+   btn.onclick=()=>detail(m.id)
+   q('#cards').append(btn)
+  }
+  q('footer').hidden=data.pages<=1;q('#prev').disabled=page===1;q('#next').disabled=page>=data.pages
+  q('footer span').textContent=page+' / '+data.pages
+ }catch{notice('无法打开图库','请稍后刷新页面。')}
+}
+async function detail(id){
+ const viewer=q('#detail'),grid=q('#detail .grid')
+ q('#detail h2').textContent='正在读取…';grid.replaceChildren();q('#detail p').textContent='';viewer.showModal()
+ try{
+  const m=(await read({id})).items[0]
+  q('#detail h2').textContent=m.name+'　·　'+m.group
+  q('#detail p').textContent=mode==='live'?'新收录的照片排在前面，点击图片查看来源原图。':'原始链接已换图、失效或暂时无法访问。日期为归档观察日。'
+  for(const p of m.photos){
+   const b=el(p.url?'a':'button','','card')
+   if(p.url){b.href=p.url;b.target='_blank';b.rel='noopener noreferrer'}
+   else b.onclick=()=>{key=p.key;q('#error').textContent='';q('#prompt input').value='';q('#prompt').showModal()}
+   const status={missing:'链接失效',changed:'原址已换图',unavailable:'暂不可用'}[p.state]
+   b.append(cover(p.url,m.name,p.url?(p.official?'官网采集':'原库收录'):status),caption(labels[p.kind],p.url?'查看原图 ↗':'口令下载'))
+   if(!p.url)b.append(el('small',p.day))
+   grid.append(b)
+  }
+ }catch{q('#detail h2').textContent='读取失败，请重试'}
+}
+q('#prompt form').onsubmit=async e=>{
+ e.preventDefault();const field=q('#prompt input'),btn=q('.confirm');btn.disabled=true
+ try{
+  const r=await fetch('/api/archive/'+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:field.value})})
+  field.value=''
+  if(!r.ok){q('#error').textContent=({403:'口令不正确',429:'已达到小时限额，请稍后再试'})[r.status]||'文件暂时无法下载';return}
+  const link=el('a');link.download=(r.headers.get('content-disposition')||'').match(/[a-f0-9]{64}\.(?:png|jpg|webp)/)?.[0]||'photo'
+  link.href=URL.createObjectURL(await r.blob());link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);q('#prompt').close()
+ }catch{q('#error').textContent='下载失败，请稍后重试'}finally{btn.disabled=false}
+}
+q('#filters').onsubmit=e=>e.preventDefault()
+q('#filters').oninput=()=>{clearTimeout(timer);page=1;timer=setTimeout(load,180)}
+q('#cancel').onclick=()=>q('#prompt').close();q('#close').onclick=()=>q('#detail').close()
+for(const btn of document.querySelectorAll('nav button'))btn.onclick=()=>{mode=btn.dataset.mode;page=1;q('#filters').reset();load()}
+for(const [id,d] of [['prev',-1],['next',1]])q('#'+id).onclick=()=>{page+=d;load();scrollTo(0,0)}
+load()
+</script></body></html>
