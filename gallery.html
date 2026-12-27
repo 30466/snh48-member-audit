@@ -364,6 +364,89 @@
         background: #302e2a;
         color: white;
       }
+
+      #filters {
+        flex-wrap: wrap;
+      }
+      .criteria {
+        margin: 0 0 24px;
+        border: 1px solid var(--line);
+        background: #fffefa;
+        padding: 14px 18px;
+      }
+      .facetbar,
+      .choices,
+      .selection {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+      }
+      .facetbar {
+        border-bottom: 1px solid var(--line);
+      }
+      .facetbar button {
+        padding: 6px 6px 11px;
+        color: var(--muted);
+        border-bottom: 2px solid transparent;
+      }
+      .facetbar button[aria-pressed="true"] {
+        color: var(--rust);
+        border-color: var(--rust);
+      }
+      .choices {
+        margin: 14px 0;
+        max-height: 175px;
+        overflow: auto;
+      }
+      .choices button,
+      .selection button {
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        background: white;
+        border-radius: 3px;
+      }
+      .choices button[aria-pressed="true"] {
+        background: var(--rust);
+        color: white;
+        border-color: var(--rust);
+      }
+      .criteria p,
+      .selection button,
+      #square p {
+        font-size: 13px;
+      }
+      .selection {
+        margin-top: 10px;
+      }
+      .selection button {
+        color: var(--rust);
+      }
+      #square a {
+        color: inherit;
+      }
+      @media (max-width: 650px) {
+        header > div {
+          flex-wrap: wrap;
+          gap: 0;
+        }
+        nav {
+          gap: 14px;
+        }
+        nav button {
+          white-space: nowrap;
+        }
+        .criteria {
+          padding: 10px;
+        }
+        .facetbar,
+        .choices {
+          gap: 6px;
+        }
+        .facetbar button {
+          font-size: 13px;
+        }
+      }
     </style>
     <style>
       #filters {
@@ -414,7 +497,7 @@
             <button
               v-for="(label,k) in modes"
               :aria-pressed="mode===k"
-              @click="mode=k;clear()"
+              @click="switchMode(k)"
             >
               {{label}}
             </button>
@@ -427,8 +510,8 @@
             <div class="kicker">SNH48 GROUP　/　PHOTO ARCHIVE</div>
             <h1>{{modes[mode]}}</h1>
             <p id="summary">
-              {{data.total}} 位成员 ·
-              {{mode==='live'?'头像、历年公式照与队服照':'本地留存原图需凭口令下载'}}
+              {{data.total}} {{mode==="square"?"张照片":"位成员"}} ·
+              {{mode!=='archive'?'头像、历年公式照与队服照':'本地留存原图需凭口令下载'}}
             </p>
           </div>
           <button v-if="filtered" class="pill" @click="clear">清空筛选</button>
@@ -456,16 +539,87 @@
             :aria-expanded="expanded"
             @click="expanded=!expanded"
           >
-            {{expanded?'收起筛选 −':'更多筛选 +'}}
+            {{expanded?'收起筛选 −':'成员筛选 +'}}
+          </button>
+
+          <button
+            v-if="mode!=='archive'"
+            type="button"
+            class="pill"
+            :aria-expanded="panel"
+            @click="panel=!panel"
+          >
+            照片筛选 {{panel?'−':'+'}}
           </button>
         </form>
+        <div class="criteria" v-if="panel||picks.length">
+          <template v-if="panel">
+            <div class="facetbar">
+              <button
+                v-for="(label,k) in dimensions"
+                @click="facet=k"
+                :aria-pressed="facet===k"
+              >
+                {{label}}<b v-if="chosen[k]?.length"> · {{chosen[k].length}}</b>
+              </button>
+            </div>
+            <div class="choices">
+              <button
+                v-for="v in data.photoOptions?.[facet]"
+                :aria-pressed="chosen[facet]?.includes(v)||false"
+                @click="toggle(facet,v)"
+              >
+                {{v}}
+              </button>
+              <small v-if="!data.photoOptions?.[facet]?.length"
+                >当前范围没有这项资料，请移除部分条件。</small
+              >
+            </div>
+            <p>
+              可多选。同类任选其一，不同类同时满足。历史团体和队伍按照片版本记录，未标注的照片仅在不限该项时显示。
+            </p>
+          </template>
+          <div v-if="picks.length" class="selection">
+            <button v-for="p in picks" @click="toggle(p.k,p.v)">
+              {{dimensions[p.k]}} · {{p.v}} ×</button
+            ><button @click="chosen={};page=1">清空照片条件</button>
+          </div>
+        </div>
         <div v-if="error||!data.total" id="notice">
           <h2>
-            {{error||(!filtered&&mode==='archive'?'暂无失效存档':'没有匹配的成员')}}
+            {{error||(!filtered&&mode==='archive'?'暂无失效存档':mode==='square'?'没有匹配的照片':'没有匹配的成员')}}
           </h2>
-          <p>已留存但来源失效或换图的照片可在失效存档中查看。</p>
+          <p v-if="mode==='archive'">
+            已留存但来源失效或换图的照片可在失效存档中查看。
+          </p>
         </div>
-        <div id="cards" class="grid">
+        <div v-if="mode==='square'" class="grid" id="square">
+          <a
+            v-for="m in data.items"
+            :key="m.id+m.photo.url"
+            class="card"
+            :href="m.photo.url"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <div class="tile">
+              <span>{{m.name[0]}}</span
+              ><img
+                :src="m.photo.url"
+                loading="lazy"
+                @error="$event.target.hidden=true"
+                :alt="m.name"
+              /><em>{{m.photo.source}}</em>
+            </div>
+            <div class="spread">
+              <b>{{m.name}}</b><small>{{m.photo.type}} {{m.photo.pose}}</small>
+            </div>
+            <p>
+            </p>
+            <p v-if="m.photo.edition">{{m.photo.edition}}</p>
+          </a>
+        </div>
+        <div v-else id="cards" class="grid">
           <button
             v-for="m in data.items"
             :key="m.id"

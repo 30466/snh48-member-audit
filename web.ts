@@ -1,3 +1,4 @@
+import { dimensions } from "./src/photoFilters.ts";
 import { createApp, ref, computed, watch } from "vue";
 createApp({
   setup() {
@@ -23,12 +24,42 @@ createApp({
       full_body: "队服照",
       uniform_history: "队服照",
     };
-    const modes = { live: "成员相册", archive: "失效存档" },
+    const modes = { live: "成员相册", square: "照片广场", archive: "失效存档" },
       states = {
         missing: "链接失效",
         changed: "原址已换图",
         unavailable: "暂不可用",
       };
+
+    const panel = ref(false),
+      facet = ref("era"),
+      chosen = ref<Record<string, string[]>>({});
+    const params = computed(() =>
+      Object.fromEntries(
+        Object.entries(chosen.value).map(([k, a]) => [k, a.join("|")]),
+      ),
+    );
+    const picks = computed(() =>
+      Object.entries(chosen.value).flatMap(([k, arr]) =>
+        arr.map((v) => ({ k, v })),
+      ),
+    );
+    function toggle(k: string, v: string) {
+      const arr = chosen.value[k] || [];
+      chosen.value = {
+        ...chosen.value,
+        [k]: arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v],
+      };
+      page.value = 1;
+    }
+    function switchMode(k: string) {
+      if (k === mode.value) return;
+      data.value.items = [];
+      if (k === "archive" || mode.value === "archive") clear();
+      mode.value = k;
+      panel.value = k === "square";
+      page.value = 1;
+    }
     const filters = ref<Record<string, string>>({}),
       term = ref(""),
       page = ref(1),
@@ -43,13 +74,17 @@ createApp({
     let seq = 0,
       key = "";
     const filtered = computed(
-      () => term.value || Object.values(filters.value).some(Boolean),
+      () =>
+        picks.value.length ||
+        term.value ||
+        Object.values(filters.value).some(Boolean),
     );
     function change(k: string, v: string) {
       filters.value = { ...(k === "group" ? {} : filters.value), [k]: v };
       page.value = 1;
     }
     function clear() {
+      chosen.value = {};
       term.value = "";
       filters.value = {};
       page.value = 1;
@@ -74,7 +109,7 @@ createApp({
     }
     watch(term, () => (page.value = 1));
     watch(
-      [term, filters, page, mode],
+      [term, filters, page, mode, chosen],
       (_, __, cancel) => {
         const id = ++seq,
           timer = setTimeout(async () => {
@@ -83,6 +118,7 @@ createApp({
                 "/api/gallery?" +
                   new URLSearchParams({
                     ...filters.value,
+                    ...params.value,
                     q: term.value,
                     page: String(page.value),
                     mode: mode.value,
@@ -105,7 +141,14 @@ createApp({
     );
     async function openMember(id: number) {
       const result = await (
-        await fetch("/api/gallery?id=" + id + "&mode=" + mode.value)
+        await fetch(
+          "/api/gallery?" +
+            new URLSearchParams({
+              ...params.value,
+              id: String(id),
+              mode: mode.value,
+            }),
+        )
       ).json();
       if (!result.items.length) return;
       category.value = "全部";
@@ -143,6 +186,13 @@ createApp({
     }
     return {
       expanded,
+      dimensions,
+      picks,
+      chosen,
+      toggle,
+      facet,
+      panel,
+      switchMode,
       byTab,
       jump,
       go,

@@ -95,3 +95,68 @@ test("分页跳转、边界和三源直链", async (t) => {
     assert.equal(data.items[0].cover, url);
   }
 });
+
+test("照片广场多选、跨源版本复用和历史队伍联动", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "square-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const official = "https://example.org/current";
+  const variants = [2022, 2023].map((year) => ({
+    year,
+    kind: "portrait_history",
+    source: "粉丝站",
+    team: year === 2023 ? "GNZ48_TEAM_G" : "BEJ48_TEAM_E",
+    version: "GNZ48_" + year + "_NEW_YEAR",
+    url: "https://example.org/" + year,
+  }));
+  writeFileSync(
+    join(root, "catalog.json"),
+    JSON.stringify([
+      {
+        id: 1,
+        name: "甲",
+        group: "SNH48",
+        photos: [
+          {
+            sha: "x",
+            url: official,
+            state: "live",
+            source: "官网",
+            kind: "avatar",
+            variants,
+          },
+          {
+            sha: "y",
+            url: "https://example.org/other",
+            state: "live",
+            kind: "full_body",
+            source: "官网",
+          },
+        ],
+      },
+    ]),
+  );
+  const app = createApp(root, "demo");
+  const query = async (args: Record<string, string>) =>
+    (await (
+      await app.request(
+        "/api/gallery?" + new URLSearchParams({ mode: "square", ...args }),
+      )
+    ).json()) as any;
+  assert.equal((await query({})).total, 2);
+  assert.equal((await query({ era: "2022", unit: "Team G" })).total, 0);
+  const result = await query({
+    group: "SNH48",
+    era: "2022|2023",
+    brand: "GNZ48",
+    type: "公式照",
+    source: "官网",
+  });
+  assert.equal(result.total, 1);
+  assert.equal(result.items[0].photo.url, official);
+  assert.equal(result.items[0].photo.edition, "新年");
+  assert.equal(result.items[0].photo.unit, "Team G");
+  assert.equal(
+    (await query({ era: "2023", source: "粉丝站" })).items[0].photo.url,
+    "https://example.org/2023",
+  );
+});
