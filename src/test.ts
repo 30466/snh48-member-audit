@@ -100,7 +100,8 @@ test(
     const db = "photo_test_" + randomBytes(8).toString("hex");
     const root = (s: string) =>
       run("mysql", ["--no-defaults", "-uroot", ...socket], s);
-    const q = (s: string) => root("USE " + db + ";" + s);
+    const q = (s: string) =>
+      run("mysql", ["--no-defaults", "-uroot", ...socket, db], s);
     root(
       "CREATE DATABASE " + db + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
     );
