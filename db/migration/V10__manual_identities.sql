@@ -1,0 +1,20 @@
+CREATE TABLE identity_decisions (
+ id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+ record_key VARCHAR(64) NOT NULL,
+ target_key VARCHAR(64) NOT NULL,
+ record_signature CHAR(64) NOT NULL,
+ target_signature CHAR(64) NOT NULL,
+ note VARCHAR(500) NOT NULL,
+ confirmed_at DATETIME(3) NOT NULL,
+ imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ export_id BIGINT UNSIGNED NOT NULL,
+ batch_id INT UNSIGNED NOT NULL,
+ catalog_id INT UNSIGNED NOT NULL,
+ rule_version SMALLINT UNSIGNED NOT NULL,
+ previous_id BIGINT UNSIGNED NULL,
+ UNIQUE(record_key,confirmed_at),
+ FOREIGN KEY(previous_id) REFERENCES identity_decisions(id),
+ FOREIGN KEY(export_id) REFERENCES source_exports(id),
+ FOREIGN KEY(batch_id) REFERENCES photo_batches(id),
+ FOREIGN KEY(catalog_id) REFERENCES fan_catalogs(id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

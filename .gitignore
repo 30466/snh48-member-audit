@@ -45,3 +45,5 @@
 !/每周独立采集.command
 !/db/migration/V8__identity_links.sql
 !/db/migration/V9__identity_rules.sql
+!/db/migration/V10__manual_identities.sql
+!/member_audit/review.html

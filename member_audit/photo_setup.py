@@ -33,7 +33,7 @@ def setup():
     flyway('validate')
     grants = ''
     for table in ('member_snapshot','original_photos','photo_files','photo_batches','batch_members',
-                  'identity_links','captured_photos','photo_releases','link_checks','photo_link_history','photo_library',
+                  'identity_decisions','identity_links','captured_photos','photo_releases','link_checks','photo_link_history','photo_library',
                   'photo_candidates','current_member_photos'):
         rights = 'SELECT' if table in ('photo_candidates','current_member_photos','photo_link_history','photo_library') else 'SELECT,INSERT'
         grants += f"GRANT {rights} ON {DATABASE}.{table} TO 'snh48_photos_writer'@'localhost';\n"

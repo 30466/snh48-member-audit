@@ -88,7 +88,7 @@ class MySQL(unittest.TestCase):
         self.addCleanup(subprocess.run, cli+['-e','DROP DATABASE '+name],check=True)
         def query(text):
             return subprocess.check_output(cli+[name],input=text,text=True).strip()
-        for migration in sorted((db.ROOT/'db/migration').glob('V*.sql')):
+        for migration in sorted((db.ROOT/'db/migration').glob('V*.sql'), key=lambda f: int(f.name.split('__')[0][1:])):
             query(migration.read_text())
         with tempfile.TemporaryDirectory() as temp, patch.object(db,'sql',query), redirect_stdout(io.StringIO()):
             root = Path(temp)

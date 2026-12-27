@@ -156,3 +156,11 @@ local/mapenv/bin/python -m member_audit.identity
 打开 local/三源成员核对.html。按 export_id、batch_id、catalog_id 和 rule_version 一起查询 identity_links。每条外部记录最多关联一条原库记录。原库唯一ID是快照内的引用，口袋ID单列展示，不用于比较。官网使用 sid，粉丝站使用 fan_sid 及 fan_identities.historical_sid，队内相对编号不可单独用来识别人。
 
 规则 1 做繁简、空格和宽度规范化。规则 2 增加呉、亜、単、霊、娯的字形转换。只有同号同名唯一命中且其他来源没有编号冲突才关联。旧报告 multiple_official 表示官网同名多号，逐个编号判断。review 为待核对，missing 无候选。evidence 保留姓名规范化结果、候选原库 ID 和同号来源。待核对记录不参与关联，后续可参考转团记录、期数、公开资料和原图文件一致性。重复运行同批次校验结果，变更规则时提升版本。照片下载进度与名册匹配数量无关。
+
+## V10 人工确认与三源并集
+
+先运行上面的 identity 命令，再运行 local/mapenv/bin/python -m member_audit.review。需要采集账户对 identity_decisions 有 SELECT 和 INSERT 权限。用浏览器打开 local/成员逐条确认.html。文件引用同目录下的 images，部分未下载的粉丝照片按需直连公开站点。请保留整个 local 目录，不要上传。列表包含未关联原库、未确定外部记录、同一来源的规范化重名及编号冲突。多类可重叠，按来源记录计数。无直接候选时提示同姓、等长且仅差一字的近似名。
+
+每条选择指向一条主记录。R 为原库唯一ID，O 为官网 SID，F 为粉丝主号。独立保留指向自身，可被其他记录引用。优先让官网和粉丝记录指向原库。如果原库为主，对其选独立保留，对来自其他站的记录分别选与此人相同。不同来源均可独立存在。浏览器暂存仅限同一浏览器及文件位置，换批次前先导出并导入。
+
+用 local/mapenv/bin/python -m member_audit.review "/路径/成员判断.json" 导入并重新生成。命令拒绝批次不符、旧判断覆盖和循环关联。identity_decisions 追加保存人工确认的 UTC 时间、入库时间、备注、原始批次和前次判断 ID。相同来源键和规范姓名（原库还校验口袋号）才沿用，目标缺失或特征变化标记复核。规则关联时间见 identity_links.created_at，与人工确认时间分开。local/identity-union.json 的 roots 含当前三份名册的每条来源键和最终归属，人工优先，未关联记录各自保留。用于后续展示，不回写来源或发布。新批次重新执行 identity、review 即可。
