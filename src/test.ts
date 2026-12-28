@@ -274,3 +274,34 @@ test("JPEG 尾部填充不影响完整照片，拒绝损坏文件", async () => 
   );
   assert.equal(await imageExtension(jpg.subarray(0, -2)), undefined);
 });
+
+test("旧 SHY48 原址只在连接失败时复查，502 重试，403 停止", async () => {
+  const { fetchPhoto } = await import("./photos.ts");
+  const legacy = "http://www.shy48.com/images/member/zp_40035.jpg?ram=123";
+  const calls: string[] = [];
+  const request = async (u: string) => {
+    calls.push(u);
+    if (u.startsWith("https:"))
+      throw new Error("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    return {
+      r: new Response(null, { status: calls.length === 3 ? 502 : 404 }),
+      data: Buffer.alloc(0),
+    };
+  };
+  assert.equal((await fetchPhoto(legacy, {}, request, 0)).r.status, 404);
+  assert.deepEqual(calls, [address(legacy), address(legacy), legacy, legacy]);
+  calls.length = 0;
+  await assert.rejects(fetchPhoto(address(legacy), {}, request, 0));
+  assert.ok(calls.every((x) => x.startsWith("https:")));
+  await assert.rejects(
+    fetchPhoto(
+      legacy,
+      {},
+      async () => {
+        throw Error("暂停 HTTP 403");
+      },
+      0,
+    ),
+    /暂停/,
+  );
+});

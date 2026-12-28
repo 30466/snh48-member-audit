@@ -28,6 +28,7 @@ export async function capture(
 }
 
 export type Observation = {
+  original?: string;
   url: string;
   time: string;
   status: string;
@@ -48,6 +49,7 @@ export function observations(query = read): Observation[] {
  ) a LEFT JOIN photo_files ON sha256=h GROUP BY u,s,h,storage_path`).map(
     ([u, t, status, sha, path]) => ({
       url: address(u),
+      original: u,
       time: t || "",
       status,
       sha,
@@ -61,7 +63,7 @@ export async function retired() {
       (r) =>
         Date.parse(r.time.replace(" ", "T") + "Z") < Date.now() - 6 * 86400000,
     )
-    .map((r) => r.url);
+    .map((r) => r.original || r.url);
   console.log("历史地址待复查", urls.length);
   if (urls.length) await capture("local/checks/" + Date.now(), urls, null);
 }

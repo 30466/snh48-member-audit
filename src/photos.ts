@@ -102,6 +102,42 @@ export function index() {
   }
   return map;
 }
+// Only an explicitly HTTP legacy SHY48 address may fall back to plaintext.
+// Do not downgrade HTTPS URLs, TLS verification errors or access restrictions.
+export async function fetchPhoto(
+  url: string,
+  headers: Record<string, string>,
+  request = get,
+  delay = 1500,
+) {
+  const target = url.startsWith(base + "image/") ? url : address(url);
+  if (!target) throw Error("不支持的图片地址");
+  const legacy =
+    /^http:\/\/www\.shy48\.com\/images\/member\/[\w.-]+\.jpg(?:\?ram=\d+)?$/i.test(
+      url,
+    );
+  async function retry(u: string, h: Record<string, string>) {
+    for (let i = 0; ; i++) {
+      try {
+        const result = await request(u, h);
+        if (i || ![500, 502, 504].includes(result.r.status)) return result;
+      } catch (e) {
+        if (i || String(e).includes("暂停")) throw e;
+      }
+      await wait(delay);
+    }
+  }
+  try {
+    return await retry(target, headers);
+  } catch (e: any) {
+    if (
+      !legacy ||
+      !["ECONNREFUSED", "ETIMEDOUT", "ENETUNREACH"].includes(e.cause?.code)
+    )
+      throw e;
+    return retry(url, {});
+  }
+}
 export async function photo(url: string, old?: any): Promise<any> {
   const observed = new Date().toISOString(),
     headers: Record<string, string> = {};
@@ -134,15 +170,7 @@ export async function photo(url: string, old?: any): Promise<any> {
     throw Error("可用空间低于 5 GiB");
   let result;
   try {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        result = await get(target, headers);
-        if (![500, 502, 504].includes(result.r.status) || attempt >= 1) break;
-      } catch (e) {
-        if (attempt >= 1 || String(e).includes("暂停")) throw e;
-      }
-      await wait(1500);
-    }
+    result = await fetchPhoto(url, headers);
     const loc = result.r.headers.get("location") || "";
     if (
       target.startsWith("https://pic1.imgdb.cn/") &&
