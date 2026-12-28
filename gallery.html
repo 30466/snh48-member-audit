@@ -490,8 +490,10 @@
       .about section {border-top: 1px solid var(--line); padding: 24px 0}
       .about h2 {font-size: 21px; margin-bottom: 16px}
       .about p {margin: 6px 0 12px; color: var(--muted)}
-      .about a {color: var(--rust); text-decoration: none}
-      .about a:hover {text-decoration: underline}
+      .contacts {display:grid; grid-template-columns:auto 1fr; gap:6px 16px; justify-items:start}
+      .contacts button {font:inherit}
+      .about a, .contacts button {color: var(--rust); text-decoration: none}
+      .about a:hover, .contacts button:hover {text-decoration: underline}
       .sources h3 {font-size: 16px}
       .sources article > span {display:inline-block; padding:2px 9px; margin-bottom:9px; background:#eeeae1; border-radius:4px; font-size:14px}
       #qq {width:min(340px,92%); padding:16px}
@@ -583,7 +585,10 @@
         <section>
           <h2>联系影像库维护者</h2>
           <p>如果发现照片归属有误或链接失效，请附上成员姓名和图片链接。</p>
-          邮箱 <a href="mailto:me@abm48.com">me@abm48.com</a>　 <button class="pill" @click="qq.showModal()">扫码添加 QQ</button>
+          <div class="contacts">
+            <span>邮箱</span><a href="mailto:me@abm48.com">me@abm48.com</a>
+            <span>QQ</span><button type="button" aria-haspopup="dialog" @click="qq.showModal()">添加 QQ</button>
+          </div>
           <dialog id="qq" ref="qq" aria-labelledby="qq-title" closedby="any" @pointerdown="onBackdrop" @click="onBackdrop">
             <div class="spread">
               <strong id="qq-title">用 QQ 扫码添加好友</strong>
