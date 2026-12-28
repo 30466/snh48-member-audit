@@ -1,95 +1,50 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
+import { ref } from "vue";
 import type { Photo } from "./model";
-import { collect, links } from "./download";
+import { archive } from "./download";
 const dialog = ref<HTMLDialogElement>(),
-  photos = shallowRef<Photo[]>([]),
   name = ref(""),
-  done = ref(0),
-  failed = ref(false);
-const urls = computed(() =>
-  photos.value.flatMap((p) => (p.url ? [p.url] : [])),
-);
-const task = shallowRef<AbortController>();
-const result = shallowRef<Awaited<ReturnType<typeof collect>>>();
+  key = ref(""),
+  message = ref(""),
+  busy = ref(false);
+let task: AbortController | undefined;
 function open(title: string, items: Photo[]) {
-  name.value = title.replace(/[^\p{L}\p{N} _-]/gu, "_");
-  photos.value = items;
-  result.value = undefined;
-  failed.value = false;
+  const p = items[0];
+  if (!p?.key || p.url) return;
+  name.value = title;
+  key.value = p.key;
+  message.value = "";
   dialog.value?.showModal();
 }
 defineExpose({ open });
 async function start() {
-  if (task.value) return;
-  const ctrl = new AbortController();
-  task.value = ctrl;
+  if (busy.value) return;
+  busy.value = true;
+  const ctrl = (task = new AbortController());
   try {
-    result.value = await collect(
-      photos.value,
-      name.value,
-      ctrl.signal,
-      (n) => (done.value = n),
-    );
+    if (await archive(key.value, name.value, ctrl.signal))
+      dialog.value?.close();
+    else message.value = "已达到每小时 100 张的限额，请稍后再试。";
   } catch {
-    if (!ctrl.signal.aborted) failed.value = true;
+    if (!ctrl.signal.aborted) message.value = "下载失败，请重试。";
   } finally {
-    task.value = undefined;
+    busy.value = false;
+    task = undefined;
   }
 }
 </script>
 <template>
   <dialog ref="dialog" id="prompt" @close="task?.abort()">
     <div class="spread">
-      <h2>下载{{ name }}的照片</h2>
-      <button @click="dialog?.close()">{{ task ? "取消" : "关闭" }}</button>
-    </div>
-    <p v-if="urls.length">
-      从来源站直接下载
-      {{
-        urls.length
-      }}
-      张。部分来源不允许浏览器打包，可将原图链接清单导入下载工具。
-    </p>
-    <p v-if="photos.length > urls.length">
-      含 {{ photos.length - urls.length }} 张本站存档。每个 IP 每小时限 100
-      张，取消前已下载的仍计入额度。
-    </p>
-    <div role="status">
-      <p v-if="task">正在读取第 {{ done }} / {{ photos.length }} 张…</p>
-      <template v-else-if="result">
-        <p>已下载 {{ result.saved }} / {{ photos.length }} 张</p>
-        <p v-if="result.limited">
-          本站存档已达每小时 100 张限额，请稍后再试。来源站图片不受影响。
-        </p>
-        <p v-if="result.localFailed">{{ result.localFailed }} 张存档未下载。</p>
-        <p v-if="result.missed.length">
-          {{ result.missed.length }} 张来源站原图未能读取。
-          <a
-            class="full"
-            href="https://github.com/30466/snh48-member-audit/blob/main/WEBSITE.md#原站禁止跨站打包时"
-            target="_blank"
-            rel="noreferrer"
-            >如何补下载 ↗</a
-          >
-        </p>
-      </template>
-      <p v-else-if="failed">打包失败，请重试或下载链接清单。</p>
-    </div>
-    <div class="actions">
-      <button v-if="!task && !result" class="pill primary" @click="start">
-        {{ photos.length > 1 ? "打包下载 ZIP" : "下载" }}
-      </button>
-      <button
-        v-if="result?.missed.length"
-        class="pill"
-        @click="links(result.missed, name + '-未下载')"
-      >
-        保存未下载链接
-      </button>
-      <button v-else-if="urls.length" class="pill" @click="links(urls, name)">
-        保存原图链接
+      <h2>下载{{ name }}的存档原图</h2>
+      <button class="dismiss" aria-label="关闭" @click="dialog?.close()">
+        ×
       </button>
     </div>
+    <p>每个 IP 每小时可下载 100 张存档原图。</p>
+    <p role="status">{{ message }}</p>
+    <button class="pill primary" :disabled="busy" @click="start">
+      {{ busy ? "下载中…" : "下载存档" }}
+    </button>
   </dialog>
 </template>

@@ -258,8 +258,8 @@ test("图库目录和可写配额目录可分离", async (t) => {
 });
 
 import { albumLink, albumQuery } from "./web/model.ts";
-import { collect } from "./web/download.ts";
-import { unzipSync } from "fflate";
+import { originals, archive } from "./web/download.ts";
+
 
 test("相册链接保留来源和多选年份，不允许查询覆盖成员 ID", () => {
   const url = albumLink("F284", "archive", {
@@ -278,46 +278,18 @@ test("相册链接保留来源和多选年份，不允许查询覆盖成员 ID",
   assert.equal(albumLink(1000, "live", {}), "/member/1000");
 });
 
-test("批量下载在存档超限后继续处理来源站，拒绝 HTML，保留失败清单", async (t) => {
-  const saved: Blob[] = [];
-  const requests: string[] = [];
-  t.mock.method(globalThis, "fetch", async (url: string) => {
-    requests.push(url);
-    if (url.startsWith("/api/")) return new Response(null, { status: 429 });
-    if (url.endsWith("bad")) return new Response("<html>");
-    return new Response(new Uint8Array([255, 216, 255, 217]));
+test("外链清单去重并排除存档，存档保留配额和图片校验",async t=>{
+  assert.deepEqual(originals([{url:"https://example.org/a"},{url:null},{url:"https://example.org/a"}]),["https://example.org/a"]);
+  const signal=new AbortController().signal;
+  let calls=0;
+  t.mock.method(globalThis,"fetch",async (url:string)=>{
+    assert.equal(url,"/api/archive/"+"a".repeat(64));
+    return calls++ ? new Response("<html>") : new Response(null,{status:429});
   });
-  t.mock.method(URL, "createObjectURL", (blob: Blob) => {
-    saved.push(blob);
-    return "blob:test";
-  });
-  t.mock.method(globalThis, "setTimeout", () => 0);
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: { createElement: () => ({ click() {} }) },
-  });
-  t.after(() => Reflect.deleteProperty(globalThis, "document"));
-  const photos = [
-    { key: "a" },
-    { key: "b" },
-    { url: "https://example.org/bad" },
-    { url: "https://example.org/ok" },
-  ].map((p) => ({ url: p.url ?? null, key: p.key ?? null }));
-  const result = await collect(
-    photos,
-    "成员",
-    new AbortController().signal,
-    () => {},
-  );
-  assert.deepEqual(result, {
-    saved: 1,
-    limited: true,
-    localFailed: 2,
-    missed: ["https://example.org/bad"],
-  });
-  assert.equal(requests.length, 3);
-  const zip = unzipSync(new Uint8Array(await saved[0].arrayBuffer()));
-  assert.deepEqual(Object.keys(zip), ["成员-004.jpg", "未打包的原图链接.txt"]);
+  await assert.rejects(archive("../","成员",signal));
+  assert.equal(await archive("a".repeat(64),"成员",signal),false);
+  await assert.rejects(archive("a".repeat(64),"成员",signal));
+  assert.equal(calls,2);
 });
 
 import { albumUrls } from "./src/saveAlbum.ts";

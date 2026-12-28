@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onUnmounted } from "vue";
+import { links, originals } from "./download";
+import { computed, ref, onUnmounted } from "vue";
 import {
   labels,
   states,
@@ -11,6 +12,7 @@ import {
 const props = defineProps<{ route: string }>();
 const emit = defineEmits<DownloadEvent>();
 const query = albumQuery(props.route);
+const urls = computed(() => originals(member.value?.photos ?? []));
 const member = ref<Member>(),
   error = ref(""),
   category = ref("全部"),
@@ -87,11 +89,11 @@ load();
         <div class="actions">
           <button class="pill" @click="copy">复制链接</button>
           <button
+            v-if="urls.length"
             class="pill primary"
-            @click="emit('download', member.name, member.photos)"
+            @click="links(urls, member.name)"
           >
-            {{ query && query.size > 2 ? "下载筛选结果" : "下载全部" }} ·
-            {{ member.photos.length }} 张
+            保存原图链接 · {{ urls.length }} 条
           </button>
         </div>
       </div>
