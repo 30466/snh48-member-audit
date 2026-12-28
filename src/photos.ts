@@ -51,6 +51,19 @@ export function ext(d: Buffer) {
   )
     return "webp";
 }
+// Some image hosts append padding after the JPEG end marker.
+export async function imageExtension(data: Buffer) {
+  const known = ext(data);
+  if (known || data.subarray(0, 3).toString("hex") !== "ffd8ff") return known;
+  if (data.lastIndexOf(Buffer.from("ffd9", "hex")) < 0) return;
+  const { default: sharp } = await import("sharp");
+  try {
+    await sharp(data, { limitInputPixels: 40000000 }).resize(1, 1).toBuffer();
+    return "jpg";
+  } catch {
+    return;
+  }
+}
 export function index() {
   const map = new Map<string, any>();
   for (const root of [
@@ -145,7 +158,7 @@ export async function photo(url: string, old?: any): Promise<any> {
     reused = r.status === 304 && !!cached;
   if (!reused && r.status !== 200) return fail(String(r.status));
   const d = reused ? cached! : result.data,
-    extension = ext(d);
+    extension = await imageExtension(d);
   if (!extension) return fail("invalid");
   const sha = hash(d),
     file = "local/images/" + sha.slice(0, 2) + "/" + sha + "." + extension;

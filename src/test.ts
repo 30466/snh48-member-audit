@@ -255,3 +255,22 @@ test("V0 和 V17 复用 31 列，新表补图、去重和重排", () => {
   ]);
   assert.deepEqual(modern.links, [...old.links, [123, "avatar", 2, "d"]]);
 });
+
+test("JPEG 尾部填充不影响完整照片，拒绝损坏文件", async () => {
+  const { imageExtension } = await import("./photos.ts");
+  const { default: sharp } = await import("sharp");
+  const jpg = await sharp({
+    create: { width: 12, height: 12, channels: 3, background: "white" },
+  })
+    .jpeg()
+    .toBuffer();
+  const padding = Buffer.alloc(1100);
+  assert.equal(await imageExtension(Buffer.concat([jpg, padding])), "jpg");
+  assert.equal(
+    await imageExtension(
+      Buffer.concat([Buffer.from("ffd8ffffd9", "hex"), padding]),
+    ),
+    undefined,
+  );
+  assert.equal(await imageExtension(jpg.subarray(0, -2)), undefined);
+});
