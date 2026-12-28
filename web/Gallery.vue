@@ -313,6 +313,7 @@ watch(
         v-for="m in cards"
         :key="m.id"
         class="card"
+        data-route
         :href="albumLink(m.id, mode, params)"
       >
         <div class="tile">

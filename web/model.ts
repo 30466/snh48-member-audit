@@ -45,10 +45,11 @@ export function albumLink(id: Id, mode: Mode, params: Record<string, string>) {
   const query = new URLSearchParams();
   if (mode === "archive") query.set("mode", mode);
   for (const k of dims) if (params[k]) query.set(k, params[k]);
-  return "#/member/" + encodeURIComponent(id) + (query.size ? "?" + query : "");
+  return "/member/" + encodeURIComponent(id) + (query.size ? "?" + query : "");
 }
-export function albumQuery(hash: string) {
-  const [id, query] = hash.slice("#/member/".length).split("?");
+export function albumQuery(route: string) {
+  if (!route.startsWith("/member/")) return;
+  const [id, query] = route.slice("/member/".length).split("?");
   if (!/^[FO]?\d+$/.test(id)) return;
   const src = new URLSearchParams(query);
   const args = new URLSearchParams({

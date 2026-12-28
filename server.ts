@@ -144,7 +144,9 @@ export function createApp(root: string, stateDir = root) {
       "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'",
     );
   });
-  app.get("/", (c) => c.html(readFileSync("gallery.html", "utf8")));
+  for (const path of ["/", "/about", "/member/:id"]) {
+    app.get(path, (c) => c.html(readFileSync("gallery.html", "utf8")));
+  }
   app.get("/contact-qq.jpg", (c) =>
     c.body(readFileSync("contact-qq.jpg"), 200, {
       "Content-Type": "image/jpeg",

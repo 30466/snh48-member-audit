@@ -8,9 +8,9 @@ import {
   type Member,
   type DownloadEvent,
 } from "./model";
-const props = defineProps<{ hash: string }>();
+const props = defineProps<{ route: string }>();
 const emit = defineEmits<DownloadEvent>();
-const query = albumQuery(props.hash);
+const query = albumQuery(props.route);
 const member = ref<Member>(),
   error = ref(""),
   category = ref("全部"),
@@ -48,11 +48,24 @@ async function load() {
     error.value = "相册加载失败，请重试";
   }
 }
+const copied = ref(0);
+let attempt = 0;
+let timer: number | undefined;
+onUnmounted(() => window.clearTimeout(timer));
 async function copy() {
+  const id = ++attempt;
+  share.value = "";
   try {
     await navigator.clipboard.writeText(location.href);
-    share.value = "链接已复制";
+    if (id !== attempt || controller.signal.aborted) return;
+    window.clearTimeout(timer);
+    copied.value = id;
+    timer = window.setTimeout(() => {
+      copied.value = 0;
+    }, 3000);
   } catch {
+    if (id !== attempt || controller.signal.aborted) return;
+    copied.value = 0;
     share.value = location.href;
   }
 }
@@ -60,7 +73,9 @@ load();
 </script>
 <template>
   <main id="detail">
-    <a class="back" href="#">← 返回{{ archive ? "失效存档" : "成员相册" }}</a>
+    <a class="back" data-route href="/"
+      >← 返回{{ archive ? "失效存档" : "成员相册" }}</a
+    >
     <template v-if="member">
       <div class="spread intro">
         <div>
@@ -80,10 +95,18 @@ load();
           </button>
         </div>
       </div>
-      <p v-if="share" role="status" class="share">{{ share }}</p>
+      <div role="status" aria-live="polite">
+        <span class="copy-toast" v-if="copied" :key="copied"
+          >✓　链接已复制</span
+        >
+        <p v-if="share" class="share">
+          未能自动复制，请手动复制<br />{{ share }}
+        </p>
+      </div>
       <a
         v-if="archive || (query && query.size > 2)"
         class="full"
+        data-route
         :href="albumLink(member.id, 'live', {})"
         >查看完整相册 →</a
       >
@@ -133,6 +156,7 @@ load();
       <a
         class="full"
         v-if="query && error && (archive || query.size > 2)"
+        data-route
         :href="albumLink(query.get('id')!, 'live', {})"
         >查看完整相册 →</a
       >

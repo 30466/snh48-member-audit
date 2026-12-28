@@ -249,6 +249,10 @@ test("图库目录和可写配额目录可分离", async (t) => {
   writeFileSync(join(root, "catalog.json"), "[]");
   const app = createApp(root, state);
   assert.equal((await app.request("/api/gallery")).status, 200);
+  for (const path of ["/member/1028", "/about"]) {
+    assert.match(await (await app.request(path)).text(), /id="app"/);
+  }
+  assert.equal((await app.request("/api/missing")).status, 404);
   assert.ok(existsSync(join(state, "quota.sqlite")));
   assert.ok(!existsSync(join(root, "quota.sqlite")));
 });
@@ -270,8 +274,8 @@ test("相册链接保留来源和多选年份，不允许查询覆盖成员 ID",
     source: "官网",
     era: "2023|2024",
   });
-  assert.equal(albumQuery("#/member/"), undefined);
-  assert.equal(albumLink(1000, "live", {}), "#/member/1000");
+  assert.equal(albumQuery("/member/"), undefined);
+  assert.equal(albumLink(1000, "live", {}), "/member/1000");
 });
 
 test("批量下载在存档超限后继续处理来源站，拒绝 HTML，保留失败清单", async (t) => {

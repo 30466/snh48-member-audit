@@ -5,29 +5,57 @@ import Album from "./Album.vue";
 import Gallery from "./Gallery.vue";
 import Download from "./Download.vue";
 import { modes, type Mode } from "./model";
-const hash = ref(location.hash);
+function currentRoute() {
+  return location.pathname + location.search;
+}
+const route = ref(currentRoute());
 const mode = ref<Mode>(
-  hash.value.includes("mode=archive") ? "archive" : "live",
+  new URLSearchParams(location.search).get("mode") === "archive"
+    ? "archive"
+    : "live",
 );
 const batch = ref<InstanceType<typeof Download>>();
-const about = computed(() => hash.value === "#about");
-const album = computed(() => hash.value.startsWith("#/member/"));
+const about = computed(() => route.value.split("?")[0] === "/about");
+const album = computed(() => route.value.startsWith("/member/"));
 let scroll = 0;
 history.scrollRestoration = "manual";
-window.addEventListener("hashchange", async () => {
+async function sync() {
+  const next = currentRoute();
+  if (next === route.value) return;
   if (!album.value && !about.value) scroll = window.scrollY;
-  hash.value = location.hash;
+  route.value = next;
   document.title = "成员影像库 · SNH48 GROUP";
   await nextTick();
   window.scrollTo(0, about.value || album.value ? 0 : scroll);
-});
-function locationAbout() {
-  location.hash = "about";
 }
+function navigate(path: string) {
+  if (path === route.value) return;
+  history.pushState(null, "", path);
+  void sync();
+}
+window.addEventListener("popstate", sync);
+document.addEventListener("click", (event) => {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const a =
+    event.target instanceof Element
+      ? event.target.closest("a[data-route]")
+      : null;
+  if (!(a instanceof HTMLAnchorElement) || a.origin !== location.origin) return;
+  event.preventDefault();
+  navigate(a.pathname + a.search);
+});
 function switchMode(k: Mode) {
   if (mode.value !== k) scroll = 0;
   mode.value = k;
-  if (location.hash) location.hash = "";
+  navigate("/");
 }
 </script>
 <template>
@@ -42,7 +70,7 @@ function switchMode(k: Mode) {
         >
           {{ label }}
         </button>
-        <button :aria-pressed="about" @click="locationAbout">关于</button>
+        <button :aria-pressed="about" @click="navigate('/about')">关于</button>
       </nav>
     </div>
   </header>
@@ -50,8 +78,8 @@ function switchMode(k: Mode) {
   <About v-if="about" />
   <Album
     v-else-if="album"
-    :key="hash"
-    :hash="hash"
+    :key="route"
+    :route="route"
     @download="(name, photos) => batch?.open(name, photos)"
   />
   <Gallery

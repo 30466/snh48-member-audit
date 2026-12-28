@@ -48,6 +48,15 @@ npm run build
 node_modules/.bin/esbuild server.ts --bundle --platform=node --format=esm --outfile=dist/server.mjs
 ```
 
+### 相册直达链接
+
+发布新版前在宝塔的静态站点配置中补充以下两条规则，保留原来的 /api/ 反向代理。若已有等效的单页回退规则则无需重复设置。刷新 /member/1028 和 /about 应返回首页入口，未知 API 仍应返回 404。
+
+```nginx
+location ^~ /member/ { try_files $uri /index.html; }
+location = /about { try_files $uri /index.html; }
+```
+
 ### 独立存储与账号
 
 生产 API 运行目录为 /www/projects/photo_api，使用专属用户 photo_api。宝塔按 Node 项目启动，单文件包已内置服务端依赖，仍需保留 node_modules 目录供面板检查。前端只放在 /www/wwwroot/photo.abm48.com。启动环境如下。
@@ -63,7 +72,7 @@ PHOTO_TRUST_PROXY=1 PHOTO_DATA_DIR=/www/storage/photo.abm48.com PHOTO_STATE_DIR=
 
 ## 成员相册链接与下载
 
-- web/App.vue 负责导航，Gallery.vue 保留列表的页码和条件，Album.vue 用成员 ID 打开独立相册。示例为 `/#/member/1000`，不需要 Nginx 改写。复制链接会保留照片筛选和存档范围，不附带用户的搜索词。刷新直达详情时只请求对应成员。浏览器返回恢复原列表位置。
+- web/App.vue 负责导航，Gallery.vue 保留列表的页码和条件，Album.vue 用成员 ID 打开独立相册。示例为 `/member/1000`，关于页为 `/about`。复制链接会保留照片筛选和存档范围，不附带用户的搜索词。刷新直达详情时只请求对应成员。浏览器返回恢复原列表位置。
 - Download.vue 和 download.ts 负责用户确认、取消、打包和失败清单。下载范围是当前相册的所有照片，分类标签只影响浏览。带筛选时可点「查看完整相册」。单张直接保存，多张由访客浏览器依次请求并打成 ZIP，内存随本次打包体积增加。
 - 原站允许显示图片也可能禁止跨站读取文件。此时可保存每行一条的原图链接交给下载工具，部分成功的 ZIP 内附未打包的外链。本站不代理或绕过原站限制。若 Nginx 另设 CSP，需在 connect-src 放行对应 HTTPS 来源。
 - 失效存档仍逐张走本站配额。收到 429 后本批跳过其余存档，继续来源站下载。链接文件不含存档原图路径。
