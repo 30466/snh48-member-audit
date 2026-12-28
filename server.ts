@@ -257,7 +257,14 @@ export function render(
       }));
   return { items, total, photoOptions, pages, page, options };
 }
-export function createApp(root: string, stateDir = root) {
+export function createApp(
+  root: string,
+  stateDir = root,
+  backend?: {
+    query: (args: Record<string, string>) => Promise<string>;
+    path: (key: string) => Promise<string | undefined>;
+  },
+) {
   const app = new Hono();
   const db = new DatabaseSync(join(stateDir, "quota.sqlite"));
   db.exec(
@@ -299,14 +306,21 @@ export function createApp(root: string, stateDir = root) {
       "Content-Type": "text/javascript",
     }),
   );
-  app.get("/api/gallery", (c) => {
+  app.get("/api/gallery", async (c) => {
+    if (backend)
+      return c.body(
+        await backend.query(c.req.query() as Record<string, string>),
+        200,
+        { "Content-Type": "application/json" },
+      );
     const { people, files: currentFiles } = current(),
-      q = c.req.query() as Record<string,string>;
+      q = c.req.query() as Record<string, string>;
     return c.json(render({ people, files: currentFiles }, q));
   });
-  app.get("/api/preview/:key", (c) => {
+  app.get("/api/preview/:key", async (c) => {
     const key = c.req.param("key");
-    if (!current().files.has(key)) return c.notFound();
+    if (!(backend ? await backend.path(key) : current().files.has(key)))
+      return c.notFound();
     const path = join(root, "previews", key + ".webp");
     if (!existsSync(path)) return c.notFound();
     return c.body(readFileSync(path), 200, {
@@ -316,7 +330,7 @@ export function createApp(root: string, stateDir = root) {
   });
   app.post("/api/archive/:key", bodyLimit({ maxSize: 1024 }), async (c) => {
     const key = c.req.param("key"),
-      path = current().files.get(key);
+      path = backend ? await backend.path(key) : current().files.get(key);
     if (
       !path ||
       path !==
