@@ -315,3 +315,21 @@ test("批量下载在存档超限后继续处理来源站，拒绝 HTML，保留
   const zip = unzipSync(new Uint8Array(await saved[0].arrayBuffer()));
   assert.deepEqual(Object.keys(zip), ["成员-004.jpg", "未打包的原图链接.txt"]);
 });
+
+import { albumUrls } from "./src/saveAlbum.ts";
+import { base } from "./src/photos.ts";
+test("本机下载只接收已支持的来源链接，去重并排除站内存档", () => {
+  const fan = base + "image/group/2024.jpg";
+  const official = "https://www.snh48.com/images/member/gs.jpg";
+  assert.deepEqual(albumUrls(fan + "\r\n" + official + "\n" + fan), [
+    fan,
+    official,
+  ]);
+  for (const value of [
+    "/api/archive/abc",
+    "https://example.com/a.jpg",
+    base + "image/../outside.jpg",
+    "http://127.0.0.1/test.jpg",
+  ])
+    assert.throws(() => albumUrls(value));
+});

@@ -46,7 +46,10 @@ async function start() {
     </div>
     <p v-if="urls.length">
       从来源站直接下载
-      {{ urls.length }} 张。部分网站不允许跨站打包，可用链接清单单独下载。
+      {{
+        urls.length
+      }}
+      张。部分来源不允许浏览器打包，可将原图链接清单导入下载工具。
     </p>
     <p v-if="photos.length > urls.length">
       含 {{ photos.length - urls.length }} 张本站存档。每个 IP 每小时限 100
@@ -62,6 +65,13 @@ async function start() {
         <p v-if="result.localFailed">{{ result.localFailed }} 张存档未下载。</p>
         <p v-if="result.missed.length">
           {{ result.missed.length }} 张来源站原图未能读取。
+          <a
+            class="full"
+            href="https://github.com/30466/snh48-member-audit/blob/main/WEBSITE.md#原站禁止跨站打包时"
+            target="_blank"
+            rel="noreferrer"
+            >如何补下载 ↗</a
+          >
         </p>
       </template>
       <p v-else-if="failed">打包失败，请重试或下载链接清单。</p>

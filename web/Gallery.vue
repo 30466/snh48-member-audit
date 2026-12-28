@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, watch, toRef } from "vue";
 import { dimensions, type Dimension } from "../src/photoFilters.ts";
-import { albumLink, modes, type Mode, type DownloadEvent } from "./model";
+import {
+  albumLink,
+  modes,
+  type Mode,
+  type DownloadEvent,
+  type Member,
+  type Photo,
+} from "./model";
 const props = defineProps<{ mode: Mode; active: boolean }>();
 const emit = defineEmits<DownloadEvent>();
 const mode = toRef(props, "mode");
@@ -44,8 +51,31 @@ function toggle(k: string, v: string) {
 const filters = ref<Record<string, string>>({}),
   term = ref(""),
   page = ref(1);
-const data = ref<any>({ options: {} }),
+type Entry = Pick<Member, "id" | "name" | "group">;
+type Results = {
+  total: number;
+  pages: number;
+  page: number;
+  items: (Entry & ({ photo: Photo } | Pick<Member, "cover" | "count">))[];
+  options: Record<string, string[]>;
+  photoOptions: Partial<Record<Dimension, string[]>>;
+};
+const data = ref<Results>({
+    total: 0,
+    pages: 0,
+    page: 1,
+    items: [],
+    options: {},
+    photoOptions: {},
+  }),
   error = ref("");
+const cards = computed(() =>
+  data.value.items.filter((item) => "cover" in item),
+);
+const square = computed(() =>
+  data.value.items.filter((item) => "photo" in item),
+);
+const loading = ref(true);
 let seq = 0,
   previous = "";
 watch(mode, (k, old) => {
@@ -99,7 +129,12 @@ watch(
       page: String(page.value),
       mode: mode.value,
     }).toString();
-    if (query === previous) return;
+    if (query === previous) {
+      loading.value = false;
+      error.value = "";
+      return;
+    }
+    loading.value = true;
     const ctrl = new AbortController();
     const id = ++seq,
       timer = setTimeout(async () => {
@@ -108,7 +143,7 @@ watch(
             signal: ctrl.signal,
           });
           if (!res.ok) throw Error();
-          const body = await res.json();
+          const body: Results = await res.json();
           if (!ctrl.signal.aborted && seq === id) {
             previous = query;
             data.value = body;
@@ -119,6 +154,8 @@ watch(
         } catch {
           if (!ctrl.signal.aborted && seq === id)
             error.value = "加载失败，请刷新";
+        } finally {
+          if (!ctrl.signal.aborted && seq === id) loading.value = false;
         }
       }, 120);
     cancel(() => {
@@ -230,6 +267,7 @@ watch(
     <div v-if="error || !data.total" id="notice">
       <h2>
         {{
+          (loading ? "正在加载…" : "") ||
           error ||
           (!filtered && mode === "archive"
             ? "暂无失效存档"
@@ -246,7 +284,7 @@ watch(
       <component
         :is="m.photo.url ? 'a' : 'button'"
         @click="!m.photo.url && emit('download', m.name, [m.photo])"
-        v-for="m in data.items"
+        v-for="m in square"
         :key="m.id + m.photo.preview"
         class="card"
         :href="m.photo.url"
@@ -257,7 +295,7 @@ watch(
           <span>{{ m.name[0] }}</span><img
             :src="m.photo.url || m.photo.preview"
             loading="lazy"
-            @error="($event.target as HTMLInputElement).hidden = true"
+            @error="($event.target as HTMLImageElement).hidden = true"
             :alt="m.name"
           /><em>{{ m.photo.url ? m.photo.source : "失效存档 · 下载" }}</em>
         </div>
@@ -272,7 +310,7 @@ watch(
     </div>
     <div v-else id="cards" class="grid">
       <a
-        v-for="m in data.items"
+        v-for="m in cards"
         :key="m.id"
         class="card"
         :href="albumLink(m.id, mode, params)"
@@ -283,7 +321,7 @@ watch(
             :key="m.cover"
             :src="m.cover"
             loading="lazy"
-            @error="($event.target as HTMLInputElement).hidden = true"
+            @error="($event.target as HTMLImageElement).hidden = true"
           /><em>{{ m.count }} 张</em>
         </div>
         <div class="spread">
