@@ -74,7 +74,8 @@ createApp({
       member = ref<any>({}),
       error = ref(""),
       message = ref("");
-    const detail = ref<HTMLDialogElement>(),
+    const qq = ref<HTMLDialogElement>(),
+      detail = ref<HTMLDialogElement>(),
       prompt = ref<HTMLDialogElement>();
     let seq = 0,
       key = "";
@@ -152,7 +153,7 @@ createApp({
     // Fallback for browsers without native dialog light dismissal.
     let pressedOutside = false;
     function onBackdrop(event: MouseEvent) {
-      const dialog = detail.value;
+      const dialog = event.currentTarget as HTMLDialogElement;
       if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
       const box = dialog.getBoundingClientRect();
       const outside = event.target === dialog &&
@@ -239,6 +240,7 @@ createApp({
       error,
       message,
 
+      qq,
       detail,
       prompt,
       filtered,

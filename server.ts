@@ -145,6 +145,11 @@ export function createApp(root: string) {
     );
   });
   app.get("/", (c) => c.html(readFileSync("gallery.html", "utf8")));
+  app.get("/contact-qq.jpg", (c) =>
+    c.body(readFileSync("contact-qq.jpg"), 200, {
+      "Content-Type": "image/jpeg",
+    }),
+  );
   app.get("/web.js", (c) =>
     c.body(readFileSync("dist/web.js"), 200, {
       "Content-Type": "text/javascript",
