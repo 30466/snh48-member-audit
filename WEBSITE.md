@@ -34,3 +34,16 @@ proxy_set_header X-Real-IP $remote_addr;
 运行 `node src/jobs.ts catalog` 更新三源索引后，在图库顶部切换成员相册和照片广场。成员筛选使用档案资料，照片筛选使用版本记录，两者可以叠加。照片来源、类型、版本年份、历史团体、历史队伍、版本和队服款式均可多选。同类选项取并集，不同条件同时满足。例：照片年份 2023、历史团体 GNZ48、历史队伍 Team G、照片类型公式照。点击在线照片直接查看来源站原图。
 
 年份是版本年份，不以下载时间代替。官网队服 1–4 对应 A–D。版本或历史队伍缺失时不猜测。同一成员的相同文件保留多份来源和版本信息，结果中只展示一次。按来源筛选优先使用所选站点链接，其他站点的同指纹版本信息也可用于筛选。
+
+## 宝塔分开托管
+
+- PHP 项目选择纯静态。只发布 gallery.html（改名 index.html）、dist/web.js 和 contact-qq.jpg。用 Nginx 将 /api/ 保留原路径转发至 127.0.0.1:18808，并覆盖 X-Real-IP。
+- Node 项目使用独立非公开目录。可在本机构建服务端单文件，上传 dist/server.mjs，生产启动脚本为 `PHOTO_TRUST_PROXY=1 node dist/server.mjs`。运行目录需包含 local/catalog.json、图片目录和可写的配额库。采集依赖须另行安装。
+- 运行采集命令的用户在 ~/.config/snh48-member-audit/ 下配置连接。gallery.database 仅填写一行图库库名，默认 snh48_photos。writer.cnf 的 [client] 下填写 user 和 password。合作者库另用 source.database 和 source.cnf。配置权限 600。修改名称不会自动迁移数据或更改授权，部署前需核对 Flyway 目标库。
+- 网站进程只读索引，不需要数据库密码。不要将配置文件、SQL 或备份复制到公开目录。
+
+```bash
+npm ci
+npm run build
+node_modules/.bin/esbuild server.ts --bundle --platform=node --format=esm --outfile=dist/server.mjs
+```

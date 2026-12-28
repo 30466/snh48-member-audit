@@ -48,13 +48,20 @@ export function run(
     );
   return r.stdout?.trim() || "";
 }
+function galleryDatabase() {
+  const file = cfg + "gallery.database";
+  if (!fs.existsSync(file)) return "snh48_photos";
+  const name = fs.readFileSync(secure(file), "utf8").trim();
+  if (!/^[a-zA-Z0-9_]{1,64}$/.test(name)) throw Error("图库数据库名称无效");
+  return name;
+}
 export const sql = (s: string) =>
   run(
     "mysql",
     [
       "--defaults-file=" + secure(cfg + "writer.cnf"),
       ...socket,
-      "snh48_photos",
+      galleryDatabase(),
     ],
     "SET time_zone='+00:00';" + s,
   );
@@ -129,7 +136,7 @@ export function validate(action = "validate") {
   if (!["validate", "migrate", "info"].includes(action))
     throw Error("未知操作");
   fly(
-    "snh48_photos",
+    galleryDatabase(),
     "snh48_photos_ddl",
     fs.readFileSync(secure(cfg + "ddl.secret"), "utf8").trim(),
     "filesystem:" + path.resolve("db/migration"),
