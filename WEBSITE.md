@@ -72,7 +72,7 @@ PHOTO_TRUST_PROXY=1 PHOTO_DATA_DIR=/www/storage/photo.abm48.com PHOTO_STATE_DIR=
 
 ## 成员相册链接与下载
 
-- web/App.vue 负责导航，Gallery.vue 保留列表的页码和条件，Album.vue 用成员 ID 打开独立相册。示例为 `/member/1000`，关于页为 `/about`。复制链接会保留照片筛选和存档范围，不附带用户的搜索词。刷新直达详情时只请求对应成员。浏览器返回恢复原列表位置。
+- web/router.ts 使用 Vue Router 的 createWebHistory() 定义页面，web/App.vue 负责导航并用 KeepAlive 缓存列表，Gallery.vue 保留列表的页码和条件，Album.vue 用成员 ID 打开独立相册。示例为 `/member/1000`，关于页为 `/about`。复制链接会保留照片筛选和存档范围，不附带用户的搜索词。刷新直达详情时只请求对应成员。浏览器返回恢复原列表位置。
 - Download.vue 和 download.ts 负责用户确认、取消、打包和失败清单。下载范围是当前相册的所有照片，分类标签只影响浏览。带筛选时可点「查看完整相册」。单张直接保存，多张由访客浏览器依次请求并打成 ZIP，内存随本次打包体积增加。
 - 原站允许显示图片也可能禁止跨站读取文件。此时可保存每行一条的原图链接交给下载工具，部分成功的 ZIP 内附未打包的外链。本站不代理或绕过原站限制。若 Nginx 另设 CSP，需在 connect-src 放行对应 HTTPS 来源。
 - 失效存档仍逐张走本站配额。收到 429 后本批跳过其余存档，继续来源站下载。链接文件不含存档原图路径。

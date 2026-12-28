@@ -73,8 +73,8 @@ load();
 </script>
 <template>
   <main id="detail">
-    <a class="back" data-route href="/"
-      >← 返回{{ archive ? "失效存档" : "成员相册" }}</a
+    <RouterLink class="back" to="/"
+      >← 返回{{ archive ? "失效存档" : "成员相册" }}</RouterLink
     >
     <template v-if="member">
       <div class="spread intro">
@@ -103,12 +103,11 @@ load();
           未能自动复制，请手动复制<br />{{ share }}
         </p>
       </div>
-      <a
+      <RouterLink
         v-if="archive || (query && query.size > 2)"
         class="full"
-        data-route
-        :href="albumLink(member.id, 'live', {})"
-        >查看完整相册 →</a
+        :to="albumLink(member.id, 'live', {})"
+        >查看完整相册 →</RouterLink
       >
       <div class="tabs">
         <button
@@ -153,12 +152,11 @@ load();
     <div v-else id="notice">
       <h2>{{ error || "正在加载相册…" }}</h2>
       <button v-if="query && error" class="pill" @click="load">重新加载</button>
-      <a
+      <RouterLink
         class="full"
         v-if="query && error && (archive || query.size > 2)"
-        data-route
-        :href="albumLink(query.get('id')!, 'live', {})"
-        >查看完整相册 →</a
+        :to="albumLink(query.get('id')!, 'live', {})"
+        >查看完整相册 →</RouterLink
       >
     </div>
   </main>

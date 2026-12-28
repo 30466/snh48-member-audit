@@ -9,7 +9,7 @@ import {
   type Member,
   type Photo,
 } from "./model";
-const props = defineProps<{ mode: Mode; active: boolean }>();
+const props = defineProps<{ mode: Mode }>();
 const emit = defineEmits<DownloadEvent>();
 const mode = toRef(props, "mode");
 const expanded = ref(false),
@@ -119,9 +119,8 @@ function turn(n: number) {
 }
 watch(term, () => (page.value = 1));
 watch(
-  [term, filters, page, mode, chosen, () => props.active],
+  [term, filters, page, mode, chosen],
   (_, __, cancel) => {
-    if (!props.active) return;
     const query = new URLSearchParams({
       ...filters.value,
       ...params.value,
@@ -309,12 +308,11 @@ watch(
       </component>
     </div>
     <div v-else id="cards" class="grid">
-      <a
+      <RouterLink
         v-for="m in cards"
         :key="m.id"
         class="card"
-        data-route
-        :href="albumLink(m.id, mode, params)"
+        :to="albumLink(m.id, mode, params)"
       >
         <div class="tile">
           <span>{{ m.name[0] }}</span><img
@@ -328,7 +326,7 @@ watch(
         <div class="spread">
           <b>{{ m.name }}</b><small>{{ m.group }}</small>
         </div>
-      </a>
+      </RouterLink>
     </div>
     <footer v-if="data.pages > 1" aria-label="分页">
       <button :disabled="page <= 1" @pointerdown="resetPage" @click="turn(-1)">
