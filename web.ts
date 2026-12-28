@@ -143,6 +143,22 @@ createApp({
       },
       { immediate: true },
     );
+    // Fallback for browsers without native dialog light dismissal.
+    let pressedOutside = false;
+    function onBackdrop(event: MouseEvent) {
+      const dialog = detail.value;
+      if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+      const box = dialog.getBoundingClientRect();
+      const outside = event.target === dialog &&
+        (event.clientX < box.left || event.clientX >= box.right ||
+         event.clientY < box.top || event.clientY >= box.bottom);
+      if (event.type === "pointerdown") {
+        pressedOutside = outside && event.button === 0;
+      } else {
+        if (pressedOutside && outside && event.detail > 0) dialog.close();
+        pressedOutside = false;
+      }
+    }
     async function openMember(id: number) {
       const result = await (
         await fetch(
@@ -221,6 +237,7 @@ createApp({
       change,
       clear,
       turn,
+      onBackdrop,
       openMember,
       ask,
       download,

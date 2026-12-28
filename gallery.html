@@ -675,7 +675,7 @@
           <button id="next" :disabled="page>=data.pages" @pointerdown="resetPage" @click="turn(1)">下一页</button>
         </footer>
       </main>
-      <dialog id="detail" ref="detail">
+      <dialog id="detail" ref="detail" closedby="any" @pointerdown="onBackdrop" @click="onBackdrop">
         <div class="spread">
           <h2>{{member.name}}　·　{{member.group}}</h2>
           <button id="close" @click="detail.close()">×</button>
