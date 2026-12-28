@@ -13,17 +13,26 @@ import {
   writeFileSync as write,
   existsSync,
   mkdirSync,
+  copyFileSync,
 } from "node:fs";
 import { get, Agent } from "node:http";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
-const modes = ["json", "sqlite", "static", "hybrid", "mysql"];
+const modes = [
+  "json",
+  "sqlite",
+  "static",
+  "hybrid",
+  "mysql",
+  "hybrid-lean",
+  "hybrid-raw",
+];
 const mode = process.argv[2],
   index = modes.indexOf(mode);
 assert(index >= 0);
-const port = 19300 + index * 2,
+const port = 19500 + index * 2,
   dir = resolve("run-" + mode);
 mkdirSync(dir, { recursive: true });
 const ticks = Number(execFileSync("getconf", ["CLK_TCK"]));
@@ -42,11 +51,19 @@ const dynamic = [
   "mode=square&era=2023&brand=GNZ48&unit=Team G&type=公式照",
   "mode=square&source=粉丝站&era=2024|2025&page=2",
 ];
+const varied = Array.from(
+  { length: 120 },
+  (_, i) =>
+    "mode=square&era=" +
+    (2015 + (i % 12)) +
+    "&page=" +
+    (1 + Math.floor(i / 12)),
+);
 const mixed = [...fixed, ...dynamic];
 const staticOnly = mode === "static";
 function path(q: string) {
   const p = new URLSearchParams(q);
-  if (mode === "static" || mode === "hybrid") {
+  if (mode === "static" || mode.startsWith("hybrid")) {
     const file = staticPath(p);
     if (file) return file;
   }
@@ -152,7 +169,13 @@ async function record(
   write(mode + ".json", JSON.stringify(rows, null, 2));
   console.log(mode, phase, row.rss, row.totalPSS, row.p95, row.rps);
 }
-async function load(phase: string, qs: string[], n: number, c: number) {
+async function load(
+  phase: string,
+  qs: string[],
+  n: number,
+  c: number,
+  pace = 0,
+) {
   const cpu = snapshot().sum("cpu"),
     start = performance.now(),
     lat: number[] = [];
@@ -164,15 +187,20 @@ async function load(phase: string, qs: string[], n: number, c: number) {
           t = performance.now();
         await request(q);
         lat.push(performance.now() - t);
+        if (pace) await sleep(pace);
       }
     }),
   );
   await record(phase, start, lat, cpu);
 }
 try {
+  if (!staticOnly) copyFileSync(process.execPath, dir + "/runtime");
+  copyFileSync(process.env.BENCH_NGINX!, dir + "/proxy-bin");
   const t = performance.now();
   if (!staticOnly) {
     node = fork("./worker.mjs", [], {
+      execPath: dir + "/runtime",
+      execArgv: mode === "hybrid-lean" ? ["--optimize-for-size"] : [],
       env: { ...process.env, PORT: String(port + 1), ENGINE: mode },
     });
     await Promise.race([
@@ -182,7 +210,7 @@ try {
       }),
     ]);
   }
-  nginx = spawn(process.env.BENCH_NGINX || "nginx", ["-p", dir, "-c", conf], {
+  nginx = spawn(dir + "/proxy-bin", ["-p", dir, "-c", conf], {
     stdio: "inherit",
   });
   for (let i = 0; i < 100; i++) {
@@ -198,6 +226,7 @@ try {
   }
   await record("cold", t);
   await load("first", fixed, 1, 1);
+  await load("normal", staticOnly ? fixed : mixed, 60, 1, 100);
   const checks: Record<string, string> = {};
   for (const q of staticOnly ? fixed : mixed) {
     const data = JSON.parse((await request(q)).toString());
@@ -223,7 +252,28 @@ try {
   if (!staticOnly) await load("mixed", mixed, 200, 1);
   await load("fixed8", fixed, 480, 8);
   if (!staticOnly) await load("mixed8", mixed, 400, 8);
+  if (!staticOnly) {
+    await load("varied8", varied, 120, 8);
+    const signatures = [];
+    for (const q of varied) {
+      const value = JSON.parse((await request(q)).toString());
+      signatures.push(
+        createHash("sha256")
+          .update(
+            JSON.stringify([
+              value.total,
+              value.page,
+              value.items.map((m: any) => [m.id, m.photo.url, m.photo.year]),
+            ]),
+          )
+          .digest("hex"),
+      );
+    }
+    if (mode === "json") write("varied.json", JSON.stringify(signatures));
+    else assert.deepEqual(signatures, JSON.parse(read("varied.json", "utf8")));
+  }
   agent.destroy();
+  console.log("idle-start");
   const cpu = snapshot().sum("cpu"),
     start = performance.now();
   await sleep(Number(process.env.IDLE || 180) * 1000);

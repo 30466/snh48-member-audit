@@ -1,13 +1,14 @@
 import { resolve } from "node:path";
 import { reader } from "./query.ts";
-import { createPool, type RowDataPacket } from "mysql2/promise";
+import type { RowDataPacket } from "mysql2/promise";
 export const config = {
   socketPath: resolve("lab.sock"),
   user: "root",
   connectionLimit: 2,
   charset: "utf8mb4",
 };
-export function mysql() {
+export async function mysql() {
+  const { createPool } = await import("mysql2/promise");
   const db = createPool({ ...config, database: "gallery_lab" });
   return {
     query: reader(
