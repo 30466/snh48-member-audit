@@ -1,7 +1,7 @@
 import { capture } from "./history.ts";
 import fs from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { resolve } from "node:path";
+
 import { randomBytes } from "node:crypto";
 import {
   run,
@@ -13,47 +13,89 @@ import {
   sql,
   now,
   store,
-  fly,
 } from "./db.ts";
 import { opt } from "./photos.ts";
 export const fields =
   "唯一ID 姓名 口袋ID 期数 昵称 缩写 身高 出生地 爱好 星座 入团时间 所属团体 所属队伍 生日 创建时间 更新时间 状态 官网 状态码 经历 口号 SID 头像 全身照 历史队服照 历史公式照 出生日期 退团时间 拼音 特长 血型".split(
     " ",
   );
-const legacy =
-  "comment_likes_log cp_comments cp_creation_records cp_delete_logs cp_edit_logs cp_favorites cp_likes_log cp_votes_log login_attempts member_details_zh notifications user_cps username_changes_log users"
-    .split(" ")
-    .sort();
 const tag = () => new Date().toISOString().replace(/[-:]/g, "");
-export function check(dump: string) {
-  const names = Array.from(
-    dump.matchAll(/^CREATE TABLE `(\w+)`/gm),
-    (m) => m[1],
-  ).sort();
-  if (
-    /^(USE |CREATE DATABASE |\/\*!.*?DEFINER=)/im.test(dump) ||
-    names.join() != legacy.join()
-  )
-    throw Error("保留备份，结构变化需复核");
+const tables = ["member_details_zh", "photo_assets", "member_photo_links"];
+function layout(names: Set<string>) {
+  if (!names.has(tables[0])) throw Error("缺少成员表");
+  if (names.has(tables[1]) !== names.has(tables[2]))
+    throw Error("新版照片表不完整");
+  return names.has(tables[1]);
 }
-export function archive(config: string, db: string, label: string) {
-  if (!/^\w+$/.test(db)) throw Error("数据库名异常");
-  const dir = "local/source-exports/" + tag();
+// Trusted single-schema mysqldump only. Never replay views, routines or other tables.
+export function check(dump: string) {
+  const found = new Set<string>(),
+    statements = [
+      "SET FOREIGN_KEY_CHECKS=0, SQL_MODE='NO_AUTO_VALUE_ON_ZERO', TIME_ZONE='+00:00';",
+    ];
+  let ddl = false;
+  for (const line of dump.split(/\r?\n/)) {
+    if (ddl) {
+      statements.push(line);
+      if (/^\).*;\s*$/.test(line)) ddl = false;
+      continue;
+    }
+    if (/^(USE |CREATE DATABASE )/i.test(line)) throw Error("仅支持单库备份");
+    const match = line.match(/^(CREATE TABLE|INSERT INTO) `(\w+)`/);
+    if (!match || !tables.includes(match[2])) continue;
+    if (match[1] === "CREATE TABLE") {
+      found.add(match[2]);
+      ddl = !line.endsWith(";");
+    } else if (!line.endsWith(";")) throw Error("不完整的 INSERT");
+    statements.push(line);
+  }
+  if (ddl) throw Error("不完整的建表语句");
+  layout(found);
+  return statements.join("\n");
+}
+export function extract(query: (s: string) => string) {
+  const modern = layout(new Set(query("SHOW TABLES").split("\n")));
+  const columns = new Set(
+    query("SHOW COLUMNS FROM member_details_zh")
+      .split("\n")
+      .map((l) => l.split("\t")[0]),
+  );
+  const missing = fields.filter((f) => !columns.has(f));
+  if (missing.length) throw Error("成员字段缺失：" + missing.join("、"));
   const payload =
-    run(
-      "mysql",
-      ["--defaults-file=" + secure(config), ...socket, db],
+    query(
       "START TRANSACTION READ ONLY;SELECT JSON_OBJECT(" +
         fields.map((k) => "'" + k + "'," + k).join(",") +
         ") FROM member_details_zh ORDER BY 唯一ID;COMMIT;",
     ) + "\n";
-  const members = [],
-    links = [],
-    at = now(),
-    digest = hash(payload);
+  if (!payload.trim()) throw Error("空成员表");
+  const members: [number, string][] = [],
+    links: [number, string, number, string][] = [];
+  const ids = new Set<number>(),
+    seen = new Set<string>(),
+    positions = new Map<string, number>();
+  function add(id: number, kind: string, u: string) {
+    const url = u.trim(),
+      key = id + "-" + kind,
+      signature = key + "|" + url;
+    if (!url || seen.has(signature)) return;
+    if (
+      !ids.has(id) ||
+      !["avatar", "full_body", "portrait_history", "uniform_history"].includes(
+        kind,
+      )
+    )
+      throw Error("照片关联异常");
+    seen.add(signature);
+    const pos = (positions.get(key) || 0) + 1;
+    positions.set(key, pos);
+    links.push([id, kind, pos, url]);
+  }
   for (const line of payload.trim().split("\n")) {
     const p = JSON.parse(line),
       id = Number(p.唯一ID);
+    if (!Number.isSafeInteger(id) || ids.has(id)) throw Error("成员编号异常");
+    ids.add(id);
     members.push([id, line]);
     for (const [k, kind] of Object.entries({
       头像: "avatar",
@@ -61,15 +103,43 @@ export function archive(config: string, db: string, label: string) {
       历史队服照: "uniform_history",
       历史公式照: "portrait_history",
     })) {
-      for (const [i, url] of (p[k] || "").split(";").entries())
-        if (url.trim()) links.push([id, kind, i + 1, url.trim()]);
+      for (const url of (p[k] || "").split(";")) add(id, kind, url);
     }
   }
+
+  if (modern) {
+    const rows = query(
+      "SELECT JSON_ARRAY(l.member_id,l.photo_kind,a.source_path) FROM member_photo_links l LEFT JOIN photo_assets a ON a.id=l.photo_id ORDER BY l.member_id,l.photo_kind,l.position_no,l.photo_id",
+    );
+    for (const row of rows.split("\n").filter(Boolean)) {
+      const [id, kind, url] = JSON.parse(row);
+      add(id, kind, url);
+    }
+  }
+  return { modern, payload, members, links };
+}
+function reader(config: string, db: string) {
+  if (!/^\w+$/.test(db)) throw Error("数据库名异常");
+  return (s: string) =>
+    run("mysql", ["--defaults-file=" + secure(config), ...socket, db], s);
+}
+export function archive(config: string, db: string, label: string) {
+  return publish(extract(reader(config, db)), label);
+}
+function publish(
+  { modern, payload, members, links }: ReturnType<typeof extract>,
+  label: string,
+) {
+  const dir = "local/source-exports/" + tag(),
+    at = now(),
+    digest = hash(payload);
+  store(dir + "/links.json", JSON.stringify(links));
   store(dir + "/members.jsonl", payload);
   store(
     dir + "/manifest.json",
     JSON.stringify({
       source: label,
+      modern,
       captured_at: at,
       sha256: digest,
       members: members.length,
@@ -101,6 +171,8 @@ export function archive(config: string, db: string, label: string) {
   return { dir, exportId, urls: links.map((l) => l[3]) };
 }
 export async function partner() {
+  if (process.argv.includes("--rehearse") && !opt("--from-dump"))
+    throw Error("演练需要 --from-dump");
   const folder =
       homedir() + "/.local/share/snh48-member-audit/partner/" + tag(),
     dump = folder + "/original.sql",
@@ -160,7 +232,7 @@ export async function partner() {
     );
   }
   save("backup");
-  check(bytes.toString());
+  const subset = check(bytes.toString());
   const admin = cfg + "restore-admin.cnf",
     login = fs.existsSync(admin)
       ? ["--defaults-file=" + secure(admin)]
@@ -168,23 +240,26 @@ export async function partner() {
   const local = (s: string) => run("mysql", [...login, ...socket], s);
   const id = randomBytes(10).toString("hex"),
     raw = "auditraw" + id,
-    work = "auditwork" + id,
     user = "archive" + id,
     pass = randomBytes(32).toString("hex"),
     account = "'" + user + "'@'localhost'";
   const tmp = fs.mkdtempSync(tmpdir() + "/audit-"),
     config = tmp + "/client.cnf";
-  function restore(name: string) {
+
+  const query = reader(config, raw);
+  let exportData;
+  local("CREATE USER " + account + " IDENTIFIED BY '" + pass + "'");
+  try {
+    store(config, "[client]\nuser=" + user + "\npassword=" + pass + "\n");
     local(
       "CREATE DATABASE " +
-        name +
-        " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON " +
-        name +
-        ".* TO " +
-        account,
+        raw +
+        " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
     );
-    const fd = fs.openSync(dump, "r");
     try {
+      local(
+        "GRANT CREATE,INSERT,SELECT,REFERENCES ON " + raw + ".* TO " + account,
+      );
       run(
         "mysql",
         [
@@ -192,72 +267,28 @@ export async function partner() {
           ...socket,
           "--binary-mode",
           "--local-infile=0",
-          name,
+          raw,
         ],
-        "",
-        process.env,
-        [fd, "ignore", "pipe"],
+        subset,
       );
+      const parsed = extract(query);
+      meta.layout = parsed.modern ? "members+links" : "members";
+      meta.members = parsed.members.length;
+      meta.slots = parsed.links.length;
+      console.log(meta.layout, "成员", meta.members, "照片链接", meta.slots);
+      if (from && process.argv.includes("--rehearse")) {
+        save("rehearsed");
+        return;
+      }
+      exportData = publish(parsed, from ? "partner-offline" : "partner");
+      meta.member_export = exportData.dir;
+      save("exported");
     } finally {
-      fs.closeSync(fd);
+      local("DROP DATABASE " + raw);
     }
-    if (
-      local("SHOW TABLES FROM " + name)
-        .split("\n")
-        .sort()
-        .join() != legacy.join()
-    )
-      throw Error("恢复异常");
-    return Object.fromEntries(
-      legacy.map((t) => [
-        t,
-        Number(local("SELECT COUNT(*) FROM " + name + "." + t)),
-      ]),
-    );
-  }
-  local("CREATE USER " + account + " IDENTIFIED BY '" + pass + "'");
-  let exportData;
-  try {
-    store(config, "[client]\nuser=" + user + "\npassword=" + pass + "\n");
-    meta.original_schema = raw;
-    meta.counts = restore(raw);
-    save("restored");
-    if (process.argv.includes("--upgrade")) {
-      const mig = resolve(opt("--migrations") || "../CP-H5/db/migration"),
-        priv = homedir() + "/.config/cp-atlas/private-migrations";
-      if (
-        !fs.existsSync(mig) ||
-        !fs.existsSync(priv + "/V1_1__seed_and_verify_election_ranks.sql")
-      )
-        throw Error("缺少迁移目录");
-      if (JSON.stringify(restore(work)) !== JSON.stringify(meta.counts))
-        throw Error("恢复数量不同");
-      fly(
-        work,
-        user,
-        pass,
-        "filesystem:" + mig + ",filesystem:" + priv,
-        ["baseline", "migrate", "validate"],
-        Number(local("SELECT @@port")),
-      );
-      meta.work_schema = work;
-      meta.version = local(
-        "SELECT version FROM " +
-          work +
-          ".flyway_schema_history ORDER BY installed_rank DESC LIMIT 1",
-      );
-    }
-    if (from && process.argv.includes("--rehearse")) {
-      save("rehearsed");
-      console.log("离线演练完成", meta.version);
-      return;
-    }
-    exportData = archive(config, raw, from ? "partner-offline" : "partner");
-    meta.member_export = exportData.dir;
-    save("exported");
   } finally {
     fs.rmSync(tmp, { recursive: true });
-    local("ALTER USER " + account + " ACCOUNT LOCK");
+    local("DROP USER " + account);
   }
   if (process.argv.includes("--images"))
     await capture(exportData.dir, exportData.urls, exportData.exportId);

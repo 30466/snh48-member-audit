@@ -9,7 +9,7 @@ import { reviewApp } from "./api.ts";
 import { compare } from "./compare.ts";
 import { address, ext } from "./photos.ts";
 import { parse } from "./fans.ts";
-import { check } from "./partner.ts";
+import { check, fields, extract } from "./partner.ts";
 import { socket, run } from "./db.ts";
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -204,4 +204,54 @@ test("复核基线忽略照片变动并提示新成员与换号", () => {
   s.nodes.R1.ids = ["7"];
   s.nodes.O9 = row("新成员", "9");
   assert.deepEqual(pending(s, base).sort(), ["O9", "R1"]);
+});
+
+test("独立采集只恢复白名单表，拒绝残缺结构", () => {
+  const old = "CREATE TABLE `member_details_zh` (id INT);";
+  const other =
+    "CREATE TABLE `users` (id INT);\nINSERT INTO `users` VALUES (1);";
+  assert.ok(!check(old + "\n" + other).includes("users"));
+  assert.throws(() => check(other), /成员表/);
+  assert.throws(
+    () => check(old + "\nCREATE TABLE `photo_assets` (id INT);"),
+    /不完整/,
+  );
+  assert.throws(
+    () =>
+      extract((q) => (q === "SHOW TABLES" ? "member_details_zh" : "唯一ID")),
+    /字段缺失/,
+  );
+});
+
+test("V0 和 V17 复用 31 列，新表补图、去重和重排", () => {
+  const input = (modern: boolean) =>
+    extract((q) => {
+      if (q === "SHOW TABLES")
+        return [
+          "member_details_zh",
+          "extra",
+          ...(modern ? ["photo_assets", "member_photo_links"] : []),
+        ].join("\n");
+      if (q.startsWith("SHOW COLUMNS")) return [...fields, "新增列"].join("\n");
+      if (q.includes("FROM member_details_zh"))
+        return JSON.stringify({ 唯一ID: 123, 头像: "a", 全身照: "b;b;c" });
+      if (q.includes("FROM member_photo_links"))
+        return [
+          [123, "avatar", "a"],
+          [123, "avatar", "d"],
+        ]
+          .map((x) => JSON.stringify(x))
+          .join("\n");
+      throw Error(q);
+    });
+  assert.equal(fields.length, 31);
+  const old = input(false),
+    modern = input(true);
+  assert.deepEqual(old.members, modern.members);
+  assert.deepEqual(old.links, [
+    [123, "avatar", 1, "a"],
+    [123, "full_body", 1, "b"],
+    [123, "full_body", 2, "c"],
+  ]);
+  assert.deepEqual(modern.links, [...old.links, [123, "avatar", 2, "d"]]);
 });

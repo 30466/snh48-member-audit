@@ -11,4 +11,4 @@ if [[ $# -eq 0 ]]; then
   fi
   set -- --database "$(cat "$conf/source.database")"
 fi
-exec node src/jobs.ts partner --upgrade --images "$@"
+exec node src/jobs.ts partner --images "$@"

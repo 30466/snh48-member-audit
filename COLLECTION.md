@@ -4,7 +4,7 @@
 
 ## 只设置一项定时任务
 
-在宝塔计划任务中选择 Shell，每周一北京时间 02:00，以固定用户执行。先准备 Node、MySQL 客户端、mysqldump、Flyway、flock、授权的只读连接和隔离迁移目录，确认任务用户的 HOME、PATH、数据库和磁盘空间。合作者备份依赖详见数据库文档。
+在宝塔计划任务中选择 Shell，每周一北京时间 02:00，以固定用户执行。先准备 Node、MySQL 客户端、mysqldump、Flyway、flock、授权的源库只读连接和本机临时库管理权限，确认任务用户的 HOME、PATH、数据库和磁盘空间。Flyway 只校验图库本身。合作者备份不再执行 CP 迁移，详见[数据库文档](PHOTO_DATABASE.md#合作者备份)。
 
 ```bash
 cd /opt/snh48-member-audit || exit 1
@@ -22,6 +22,6 @@ exec /bin/bash 每周独立采集.command
 
 ## 故障处理
 
-Linux 使用 flock 防止周任务重叠，分项任务另有 PID 锁。请求超时、网络故障及部分 5xx 自动重试一次，403、429、503 停止该来源并检查访问限制。下载前不足 5 GiB 会停止。磁盘还需容纳每周完整备份及隔离库，需定期核查并自行安排保留期。不要删除唯一备份。
+Linux 使用 flock 防止周任务重叠，分项任务另有 PID 锁。请求超时、网络故障及部分 5xx 自动重试一次，403、429、503 停止该来源并检查访问限制。下载前不足 5 GiB 会停止。磁盘还需容纳每周完整备份及本轮临时表，需定期核查并自行安排保留期。不要删除唯一备份。
 
 检查宝塔任务日志和退出码。中断后粉丝站可运行 node src/jobs.ts fans --resume --weekly，普通 --resume 仅补首次采集缺项。其余来源重新执行对应入口。全部成功后依次执行 node src/jobs.ts retired、node src/jobs.ts mapping、node src/jobs.ts catalog --weekly。建议在宝塔启用失败通知。手动重建前核实采集完整性，普通 catalog 不含 20% 发布保护。
