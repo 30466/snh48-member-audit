@@ -4,7 +4,7 @@
 
 ## 启动和部署
 
-推荐 Node.js 24.12+。在项目根目录运行 npm ci、npm run build。Vue 3 页面由 gallery.html 和 web.ts 组成，esbuild 生成 dist/web.js。运行 npm start 启动 server.ts 中的 Hono 服务，默认访问 http://127.0.0.1:18808/ 。网站直接读取 local/catalog.json，文件替换后下一次查询会刷新。图库不需要合作者数据库密码。
+推荐 Node.js 24.12+。在项目根目录运行 npm ci、npm run build。公开站采用 Vue 3 单文件组件，入口为 web/main.ts。Vite 编译生成 dist/web.js 和 dist/web.css。内部审核页沿用原有独立构建。运行 npm start 启动 server.ts 中的 Hono 服务，默认访问 http://127.0.0.1:18808/ 。网站直接读取 local/catalog.json，文件替换后下一次查询会刷新。图库不需要合作者数据库密码。
 
 在宝塔用 Node 项目托管 npm start，反代到本机 18808。网站只暴露这个端口对应的 HTTP 服务。不要将仓库、local、审核端口、备份或图片目录挂到公开静态目录。迁移时通过私有渠道同步 local/catalog.json、local/images 和 local/previews。保留可写 local/quota.sqlite，避免重启清空配额。
 
@@ -37,7 +37,7 @@ proxy_set_header X-Real-IP $remote_addr;
 
 ## 宝塔分开托管
 
-- PHP 项目选择纯静态。只发布 gallery.html（改名 index.html）、dist/web.js 和 contact-qq.jpg。用 Nginx 将 /api/ 保留原路径转发至 127.0.0.1:18808，并覆盖 X-Real-IP。
+- PHP 项目选择纯静态。只发布 gallery.html（改名 index.html）、dist/web.js、dist/web.css 和 contact-qq.jpg。用 Nginx 将 /api/ 保留原路径转发至 127.0.0.1:18808，并覆盖 X-Real-IP。
 - Node 项目使用独立非公开目录。可在本机构建服务端单文件，上传 dist/server.mjs，生产启动脚本为 `PHOTO_TRUST_PROXY=1 node dist/server.mjs`。运行目录需包含 local/catalog.json、图片目录和可写的配额库。采集依赖须另行安装。
 - 运行采集命令的用户在 ~/.config/snh48-member-audit/ 下配置连接。gallery.database 仅填写一行图库库名，默认 snh48_photos。writer.cnf 的 [client] 下填写 user 和 password。合作者库另用 source.database 和 source.cnf。配置权限 600。修改名称不会自动迁移数据或更改授权，部署前需核对 Flyway 目标库。
 - 网站进程只读索引，不需要数据库密码。不要将配置文件、SQL 或备份复制到公开目录。
@@ -60,3 +60,10 @@ PHOTO_TRUST_PROXY=1 PHOTO_DATA_DIR=/www/storage/photo.abm48.com PHOTO_STATE_DIR=
 - PHOTO_STATE_DIR 保存可写的 quota.sqlite，未设置时跟随 PHOTO_DATA_DIR。
 - 上传包放 /www/photo-upload/，包含 images 顶层目录的 ZIP 解压到 /www/storage/photo.abm48.com/。检查层级、文件数、索引哈希及运行账号可读性后再移除临时包。
 - 采集程序仍在独立工作目录使用 local。启用周期任务前须设置独立发布步骤，将校验通过的原图、预览先同步到存储目录，最后原子替换 catalog.json，保留 API 组读权限。勿在宝塔自动递归改属主的运行目录存放采集密码。
+
+## 成员相册链接与下载
+
+- web/App.vue 负责导航，Gallery.vue 保留列表的页码和条件，Album.vue 用成员 ID 打开独立相册。示例为 `/#/member/1000`，不需要 Nginx 改写。复制链接会保留照片筛选和存档范围，不附带用户的搜索词。刷新直达详情时只请求对应成员。浏览器返回恢复原列表位置。
+- Download.vue 和 download.ts 负责用户确认、取消、打包和失败清单。下载范围是当前相册的所有照片，分类标签只影响浏览。带筛选时可点「查看完整相册」。单张直接保存，多张由访客浏览器依次请求并打成 ZIP，内存随本次打包体积增加。
+- 原站允许显示图片也可能禁止跨站读取文件。此时可保存每行一条的原图链接交给下载工具，部分成功的 ZIP 内附未打包的外链。本站不代理或绕过原站限制。若 Nginx 另设 CSP，需在 connect-src 放行对应 HTTPS 来源。
+- 失效存档仍逐张走本站配额。收到 429 后本批跳过其余存档，继续来源站下载。链接文件不含存档原图路径。

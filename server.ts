@@ -141,7 +141,7 @@ export function createApp(root: string, stateDir = root) {
     c.header("X-Content-Type-Options", "nosniff");
     c.header(
       "Content-Security-Policy",
-      "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'",
     );
   });
   app.get("/", (c) => c.html(readFileSync("gallery.html", "utf8")));
@@ -149,6 +149,9 @@ export function createApp(root: string, stateDir = root) {
     c.body(readFileSync("contact-qq.jpg"), 200, {
       "Content-Type": "image/jpeg",
     }),
+  );
+  app.get("/web.css", (c) =>
+    c.body(readFileSync("dist/web.css"), 200, { "Content-Type": "text/css" }),
   );
   app.get("/web.js", (c) =>
     c.body(readFileSync("dist/web.js"), 200, {
