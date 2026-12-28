@@ -58,3 +58,7 @@
 !/web/*.ts
 !/web/*.css
 !/vite.config.ts
+!/bench/
+!/bench/*.ts
+!/bench/*.md
+!/bench/*.sh
