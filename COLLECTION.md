@@ -29,3 +29,13 @@ Linux 使用 flock 防止周任务重叠，分项任务另有 PID 锁。请求�
 ## 旧链接复查
 
 首次检查失败不会删除来源记录。对原本使用 HTTP 的 SHY48 旧成员 JPG，若 HTTPS 连接被拒或网络不可达，下载器会再核对原始 HTTP 地址并保留原查询参数。证书校验错误、访问限制及原生 HTTPS 链接不降级。502 等临时响应重试一次。404 与网络故障分开记录，后续仍按周期复查。JPEG 结尾标记后带填充的文件需通过解码检查才保存。查看结果时取每条地址最新一次观察，不要累加全部历史错误，也不要只看首次采集表。
+
+## 宝塔线上部署（与上面的通用任务二选一）
+
+线上仅由宝塔「成员影像库 · 三源每周更新」每周一 02:00（Asia/Shanghai）执行 `systemctl start photo-weekly.service`。不再启用另一个 timer。服务运行 /opt/snh48-member-audit/weekly-server.sh。Node API 与采集程序分开，网站无需持有源库密码。不要将服务脚本放到网站可写目录。
+
+1. 在服务器 /root/.config/snh48-member-audit/source.cnf 的 [client] 下填写 host、port、user、password，使用授权的备份账号。source.database 只写源库名。两个文件权限 600。禁止将真实配置提交版本库。预检会临时将客户端配置交给专用的 photo_collect 账号使用，退出后清理临时配置。
+2. 采集用户家目录 /var/lib/photo_collect 下的 .config/snh48-member-audit/ 存放本机 writer.cnf、restore-sandbox.cnf 和 unattended 标志。前者用于查询、追加图库记录，后者限于 gallerytmp 前缀的随机临时库，不能授予全局建用户权限。合作者原始备份保存在采集用户的 .local/share/snh48-member-audit/partner/，需定期检查空间。
+3. 服务器不执行迁移。发布包 weekly-schema.tsv 来自经校验的本地库，按 installed_rank 依次导出 flyway_schema_history 的 version、script、checksum、success 四列（无表头、制表符分隔）。线上逐行比对历史，不能替代 Flyway validate。升级后需重新验证迁移并更新基线。
+4. 采集程序 local/images 和 local/previews 指向 /www/storage/photo.abm48.com/ 对应目录。依次采集合作者、官网、粉丝站，复查旧地址、计算映射、构建候选索引。API 账号检查图片可读性后原子替换 catalog.json。任何一步失败保留原索引，已追加的采集历史仍保留。
+5. 在 /opt/snh48-member-audit 下执行 `bash weekly-server.sh --check` 只核对本地配置和源库连接。`bash weekly-server.sh --offline-check` 使用本地历史重建候选索引并检查权限，不连接合作者、不发布。查看日志用 `journalctl -u photo-weekly.service -n 50`。缺少凭据、可用空间不足 5 GiB 或服务器关机错过定时点时，需要处理后在宝塔手动执行一次。

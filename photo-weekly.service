@@ -1,0 +1,13 @@
+[Unit]
+Description=Photo archive weekly sync
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/snh48-member-audit/weekly-server.sh
+WorkingDirectory=/opt/snh48-member-audit
+UMask=0077
+Nice=12
+PrivateTmp=true
+TimeoutStartSec=96h
+MemoryMax=650M

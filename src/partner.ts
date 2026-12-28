@@ -233,31 +233,34 @@ export async function partner() {
   }
   save("backup");
   const subset = check(bytes.toString());
-  const admin = cfg + "restore-admin.cnf",
+  // A server may provision an account restricted to gallerytmp* schemas.
+  const sandbox = cfg + "restore-sandbox.cnf",
+    isolated = fs.existsSync(sandbox),
+    admin = isolated ? sandbox : cfg + "restore-admin.cnf",
     login = fs.existsSync(admin)
       ? ["--defaults-file=" + secure(admin)]
       : ["--no-defaults", "-uroot"];
   const local = (s: string) => run("mysql", [...login, ...socket], s);
   const id = randomBytes(10).toString("hex"),
-    raw = "auditraw" + id,
+    raw = (isolated ? "gallerytmp" : "auditraw") + id,
     user = "archive" + id,
     pass = randomBytes(32).toString("hex"),
     account = "'" + user + "'@'localhost'";
   const tmp = fs.mkdtempSync(tmpdir() + "/audit-"),
-    config = tmp + "/client.cnf";
+    config = isolated ? sandbox : tmp + "/client.cnf";
 
   const query = reader(config, raw);
   let exportData;
-  local("CREATE USER " + account + " IDENTIFIED BY '" + pass + "'");
+  if (!isolated) local("CREATE USER " + account + " IDENTIFIED BY '" + pass + "'");
   try {
-    store(config, "[client]\nuser=" + user + "\npassword=" + pass + "\n");
+    if (!isolated) store(config, "[client]\nuser=" + user + "\npassword=" + pass + "\n");
     local(
       "CREATE DATABASE " +
         raw +
         " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
     );
     try {
-      local(
+      if (!isolated) local(
         "GRANT CREATE,INSERT,SELECT,REFERENCES ON " + raw + ".* TO " + account,
       );
       run(
@@ -288,7 +291,7 @@ export async function partner() {
     }
   } finally {
     fs.rmSync(tmp, { recursive: true });
-    local("DROP USER " + account);
+    if (!isolated) local("DROP USER " + account);
   }
   if (process.argv.includes("--images"))
     await capture(exportData.dir, exportData.urls, exportData.exportId);
