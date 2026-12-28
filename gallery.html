@@ -486,9 +486,24 @@
       button.pill {
         color: var(--rust);
       }
+      .about {max-width: 1040px; padding-bottom: 60px; line-height: 1.7}
+      .about section {border-top: 1px solid var(--line); padding: 24px 0}
+      .about h2 {font-size: 21px; margin-bottom: 16px}
+      .about p {margin: 6px 0 12px; color: var(--muted)}
+      .about a {color: var(--rust); text-decoration: none}
+      .about a:hover {text-decoration: underline}
+      .sources, .links {display:grid; gap: 22px 36px; grid-template-columns: repeat(3,1fr)}
+      .links {grid-template-columns: repeat(2,1fr)}
+      .links a {color:var(--muted)}
+      .links b {display:block; color:var(--rust)}
+      @media (max-width: 760px) {
+        .sources, .links {grid-template-columns: 1fr}
+        header > div {flex-direction:column; gap:0}
+        nav {width:100%; justify-content:space-between; gap:4px}
+      }
       @media (min-width: 681px) {
-        #filters:has([aria-expanded="false"]) {
-          grid-template-columns: 1fr 1fr 190px 160px;
+        #filters:has(button:first-of-type[aria-expanded="false"]) {
+          grid-template-columns: 1fr 1fr auto auto;
         }
       }
       @media (max-width: 680px) {
@@ -510,15 +525,56 @@
           <nav>
             <button
               v-for="(label,k) in modes"
-              :aria-pressed="mode===k"
+              :aria-pressed="!about && mode===k"
               @click="switchMode(k)"
             >
               {{label}}
             </button>
+            <button :aria-pressed="about" @click="openAbout">关于</button>
           </nav>
         </div>
       </header>
-      <main>
+      <main v-if="about" class="about">
+        <div class="intro">
+          <div class="kicker">SNH48 GROUP　/　PHOTO ARCHIVE</div>
+          <h1>关于成员影像库</h1>
+          <p>每周汇集三个来源的照片，按成员整理，保留历次更新中的旧照片。同一成员的相同图片只展示一次。</p>
+        </div>
+        <section>
+          <h2>照片来源</h2>
+          <div class="sources">
+            <article>
+              <h3><a href="https://www.snh48.com/member_list.html" target="_blank" rel="noopener noreferrer">SNH48 GROUP 官网 ↗</a></h3>
+              <p>从总团及各分团官网收录公开的成员资料、头像和队服照。</p>
+            </article>
+            <article>
+              <h3>塞纳河档案</h3>
+              <p>由路空空k维护，提供成员资料及档案中保留的照片链接。</p>
+              <a href="https://space.bilibili.com/60064858/" target="_blank" rel="noopener noreferrer">路空空k的 B 站主页 ↗</a><br>
+              <a href="mailto:lukk2026@163.com">lukk2026@163.com</a>
+            </article>
+            <article>
+              <h3><a href="https://snh48-group-member-girls-gsz-1301155593.cos.ap-shanghai.myqcloud.com/SNH48_GROUP_MEMBER_GIRLS_GSZ/memberListSearch.html" target="_blank" rel="noopener noreferrer">历年公式照检索 ↗</a></h3>
+              <p>粉丝整理的历史图库，收录不同年份和队伍的公式照与队服照。</p>
+            </article>
+          </div>
+        </section>
+        <section>
+          <h2>更多</h2>
+          <div class="links">
+            <a href="https://tools.abm48.com/" target="_blank" rel="noopener noreferrer"><b>ABM48 工具箱 ↗</b>用于应援、剪辑和数据处理的小工具。</a>
+            <a href="https://cp.abm48.com/" target="_blank" rel="noopener noreferrer"><b>塞纳河档案 · CP ↗</b>在 3D 关系图中探索成员之间的联系，查看 CP 别名、时间线和同人文推荐。</a>
+            <a href="https://abm48.com/" target="_blank" rel="noopener noreferrer"><b>小偶像音乐网站 ↗</b>ABM48 写给小偶像的音乐网站，收录在团、退团、毕业成员的歌曲。</a>
+            <a href="https://tsh.abm48.com/" target="_blank" rel="noopener noreferrer"><b>谭思慧应援站 ↗</b>记录谭思慧的演唱曲目。</a>
+          </div>
+        </section>
+        <section>
+          <h2>联系影像库维护者</h2>
+          <p>如果发现照片归属有误或链接失效，请附上成员姓名和图片链接。</p>
+          邮箱 <a href="mailto:me@abm48.com">me@abm48.com</a>　 QQ 3046602058
+        </section>
+      </main>
+      <main v-show="!about">
         <div class="intro spread">
           <div>
             <div class="kicker">SNH48 GROUP　/　PHOTO ARCHIVE</div>
@@ -536,24 +592,13 @@
             placeholder="姓名、拼音、缩写或成员 ID"
             v-model="term"
           />
-          <select
-            v-show="expanded||k==='group'"
-            v-for="(label,k) in fields"
-            :aria-label="label"
-            :value="filters[k]||''"
-            @change="change(k,$event.target.value)"
-          >
-            <option value="">全部{{label}}</option>
-            <option v-for="v in data.options[k]" :value="v">
-              {{v}}{{k==='month'?' 月':''}}
-            </option></select
-          ><button
+          <button
             type="button"
             class="pill"
             :aria-expanded="expanded"
             @click="expanded=!expanded"
           >
-            {{expanded?'收起筛选 −':'成员筛选 +'}}
+            {{expanded?'收起成员筛选 −':'成员筛选'+(filters.group?' · '+filters.group:'')+' +'}}
           </button>
 
           <button
@@ -565,6 +610,18 @@
           >
             照片筛选 {{panel?'−':'+'}}
           </button>
+          <select
+            v-show="expanded"
+            v-for="(label,k) in fields"
+            :aria-label="label"
+            :value="filters[k]||''"
+            @change="change(k,$event.target.value)"
+          >
+            <option value="">全部{{label}}</option>
+            <option v-for="v in data.options[k]" :value="v">
+              {{v}}{{k==='month'?' 月':''}}
+            </option></select
+          >
         </form>
         <div class="criteria" v-if="panel||picks.length">
           <template v-if="panel">

@@ -2,6 +2,11 @@ import { dimensions } from "./src/photoFilters.ts";
 import { createApp, ref, computed, watch } from "vue";
 createApp({
   setup() {
+    const about = ref(location.hash === "#about");
+    window.addEventListener("hashchange", () => {
+      about.value = location.hash === "#about";
+      window.scrollTo(0, 0);
+    });
     const expanded = ref(false),
       jump = ref("1"),
       category = ref("全部");
@@ -53,6 +58,7 @@ createApp({
       page.value = 1;
     }
     function switchMode(k: string) {
+      if (about.value) location.hash = "";
       if (k === mode.value) return;
       data.value.items = [];
       if (k === "archive" || mode.value === "archive") clear();
@@ -205,6 +211,8 @@ createApp({
       prompt.value?.close();
     }
     return {
+      about,
+      openAbout: () => { location.hash = "about"; },
       expanded,
       dimensions,
       picks,
