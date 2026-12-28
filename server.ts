@@ -57,7 +57,7 @@ export function facets(m: Person) {
             : "状态未知",
   };
 }
-function index(raw: Person[]) {
+export function index(raw: Person[]) {
   const live = new Map(
     raw.flatMap((m) =>
       m.photos
@@ -116,6 +116,147 @@ function index(raw: Person[]) {
   });
   return { people, files };
 }
+
+export function render(
+  { people, files: currentFiles }: ReturnType<typeof index>,
+  q: Record<string, string>,
+  limit = 20,
+) {
+  const live = q.mode !== "archive";
+  const list = people
+    .map((m) => ({
+      ...m,
+      photos: m.photos.filter(
+        (p) =>
+          (live && p.state === "live") || (p.key && currentFiles.has(p.key)),
+      ),
+    }))
+    .filter((m) => m.photos.length);
+  const keys = Object.keys(people[0]?.values || {});
+  const match = (m: (typeof list)[number], skip = "") =>
+    keys.every((k) => k === skip || !q[k] || m.values[k] === q[k]);
+  const options = Object.fromEntries(
+    keys.map((k) => [
+      k,
+      [
+        ...new Set(
+          list
+            .filter((m) => k === "group" || match(m, k))
+            .map((m) => m.values[k])
+            .filter(Boolean),
+        ),
+      ].sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true })),
+    ]),
+  );
+  const matched = list.filter(
+    (m) =>
+      match(m) &&
+      m.search.includes(norm(q.q || "")) &&
+      (!q.id || String(m.id) === q.id),
+  );
+
+  const gallery = q.mode === "square" && !q.id;
+  const values = Object.fromEntries(
+    dims.map((k) => [k, new Set<string>()]),
+  ) as Record<Dimension, Set<string>>;
+  const selected = Object.fromEntries(
+    dims.map((k) => [k, new Set((q[k] || "").split("|").filter(Boolean))]),
+  ) as Record<Dimension, Set<string>>;
+  const active = dims.filter((k) => selected[k].size);
+  const rows = matched
+    .map((m) => {
+      const photos = m.photos.flatMap((p) => {
+        const { variants, ...rest } = p;
+        const sources = variants.map((v) => v.source);
+        const src = variants.find(
+          (v) => !selected.source.size || selected.source.has(v.source),
+        );
+        let choice: (typeof variants)[number] | undefined;
+        for (const v of variants) {
+          let missed: Dimension | undefined,
+            skip = false;
+          for (const k of active)
+            if (k === "source" ? !src : !selected[k].has(v[k])) {
+              if (missed) {
+                skip = true;
+                break;
+              }
+              missed = k;
+            }
+          if (skip) continue;
+          if (!missed) choice ??= v;
+          if (!missed || missed === "source")
+            for (const source of sources) values.source.add(source);
+          for (const k of dims)
+            if (k !== "source" && (!missed || missed === k) && v[k])
+              values[k].add(v[k]);
+        }
+        if (!choice || !src) return [];
+        const meta = active.some((k) => k !== "source")
+          ? choice
+          : variants.find((v) => v.era) || choice;
+        return [
+          {
+            ...rest,
+            kind: selected.type.size
+              ? choice.kind
+              : selected.source.size
+                ? src.kind
+                : p.kind,
+            url: (meta.source === src.source ? meta.url : src.url) || rest.url,
+            source: src.source,
+            year: meta.era,
+            unit: meta.unit,
+            brand: meta.brand,
+            edition: meta.edition,
+            pose: meta.pose,
+            type: selected.type.size ? choice.type : src.type,
+          },
+        ];
+      });
+      return { ...m, photos };
+    })
+    .filter((m) => m.photos.length);
+  const photoOptions = Object.fromEntries(
+    dims.map((k) => [
+      k,
+      [...values[k]].sort((a, b) =>
+        k === "era"
+          ? Number(b) - Number(a)
+          : a.localeCompare(b, "zh-CN", { numeric: true }),
+      ),
+    ]),
+  );
+  const flat = gallery
+    ? rows
+        .flatMap((m) =>
+          m.photos.map((p) => ({
+            id: m.id,
+            name: m.name,
+            group: m.values.group,
+            photo: p,
+          })),
+        )
+        .sort((a, b) => Number(b.photo.year) - Number(a.photo.year))
+    : [];
+  const total = gallery ? flat.length : rows.length;
+  const pages = Math.ceil(total / limit),
+    page = Math.max(1, Math.min(pages, Math.trunc(Number(q.page) || 1)));
+  const start = (page - 1) * limit;
+  const items = gallery
+    ? flat.slice(start, start + limit)
+    : rows.slice(start, start + limit).map((m) => ({
+        id: m.id,
+        name: m.name,
+        group: m.values.group,
+        count: m.photos.length,
+        cover:
+          m.photos.find((p) => p.kind === "avatar")?.preview ??
+          m.photos[0].preview,
+        photos: q.id ? m.photos : undefined,
+      }));
+  return { items, total, photoOptions, pages, page, options };
+}
 export function createApp(root: string, stateDir = root) {
   const app = new Hono();
   const db = new DatabaseSync(join(stateDir, "quota.sqlite"));
@@ -160,149 +301,8 @@ export function createApp(root: string, stateDir = root) {
   );
   app.get("/api/gallery", (c) => {
     const { people, files: currentFiles } = current(),
-      q = c.req.query(),
-      live = q.mode !== "archive";
-    const list = people
-      .map((m) => ({
-        ...m,
-        photos: m.photos.filter(
-          (p) =>
-            (live && p.state === "live") || (p.key && currentFiles.has(p.key)),
-        ),
-      }))
-      .filter((m) => m.photos.length);
-    const keys = Object.keys(people[0]?.values || {});
-    const match = (m: (typeof list)[number], skip = "") =>
-      keys.every((k) => k === skip || !q[k] || m.values[k] === q[k]);
-    const options = Object.fromEntries(
-      keys.map((k) => [
-        k,
-        [
-          ...new Set(
-            list
-              .filter((m) => k === "group" || match(m, k))
-              .map((m) => m.values[k])
-              .filter(Boolean),
-          ),
-        ].sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true })),
-      ]),
-    );
-    const matched = list.filter(
-      (m) =>
-        match(m) &&
-        m.search.includes(norm(q.q || "")) &&
-        (!q.id || String(m.id) === q.id),
-    );
-
-    const gallery = q.mode === "square" && !q.id;
-    const values = Object.fromEntries(
-      dims.map((k) => [k, new Set<string>()]),
-    ) as Record<Dimension, Set<string>>;
-    const selected = Object.fromEntries(
-      dims.map((k) => [k, new Set((q[k] || "").split("|").filter(Boolean))]),
-    ) as Record<Dimension, Set<string>>;
-    const active = dims.filter((k) => selected[k].size);
-    const rows = matched
-      .map((m) => {
-        const photos = m.photos.flatMap((p) => {
-          const { variants, ...rest } = p;
-          const sources = variants.map((v) => v.source);
-          const src = variants.find(
-            (v) => !selected.source.size || selected.source.has(v.source),
-          );
-          let choice: (typeof variants)[number] | undefined;
-          for (const v of variants) {
-            let missed: Dimension | undefined,
-              skip = false;
-            for (const k of active)
-              if (k === "source" ? !src : !selected[k].has(v[k])) {
-                if (missed) {
-                  skip = true;
-                  break;
-                }
-                missed = k;
-              }
-            if (skip) continue;
-            if (!missed) choice ??= v;
-            if (!missed || missed === "source")
-              for (const source of sources) values.source.add(source);
-            for (const k of dims)
-              if (k !== "source" && (!missed || missed === k) && v[k])
-                values[k].add(v[k]);
-          }
-          if (!choice || !src) return [];
-          const meta = active.some((k) => k !== "source")
-            ? choice
-            : variants.find((v) => v.era) || choice;
-          return [
-            {
-              ...rest,
-              kind: selected.type.size
-                ? choice.kind
-                : selected.source.size
-                  ? src.kind
-                  : p.kind,
-              url:
-                (meta.source === src.source ? meta.url : src.url) || rest.url,
-              source: src.source,
-              year: meta.era,
-              unit: meta.unit,
-              brand: meta.brand,
-              edition: meta.edition,
-              pose: meta.pose,
-              type: selected.type.size ? choice.type : src.type,
-            },
-          ];
-        });
-        return { ...m, photos };
-      })
-      .filter((m) => m.photos.length);
-    const photoOptions = Object.fromEntries(
-      dims.map((k) => [
-        k,
-        [...values[k]].sort((a, b) =>
-          k === "era"
-            ? Number(b) - Number(a)
-            : a.localeCompare(b, "zh-CN", { numeric: true }),
-        ),
-      ]),
-    );
-    const flat = gallery
-      ? rows
-          .flatMap((m) =>
-            m.photos.map((p) => ({
-              id: m.id,
-              name: m.name,
-              group: m.values.group,
-              photo: p,
-            })),
-          )
-          .sort((a, b) => Number(b.photo.year) - Number(a.photo.year))
-      : [];
-    const total = gallery ? flat.length : rows.length;
-    const pages = Math.ceil(total / 20),
-      page = Math.max(1, Math.min(pages, Math.trunc(Number(q.page) || 1)));
-    const start = (page - 1) * 20;
-    const items = gallery
-      ? flat.slice(start, start + 20)
-      : rows.slice(start, start + 20).map((m) => ({
-          id: m.id,
-          name: m.name,
-          group: m.values.group,
-          count: m.photos.length,
-          cover:
-            m.photos.find((p) => p.kind === "avatar")?.preview ??
-            m.photos[0].preview,
-          photos: q.id ? m.photos : undefined,
-        }));
-    return c.json({
-      items,
-      total,
-      photoOptions,
-      pages,
-      page,
-      options,
-    });
+      q = c.req.query() as Record<string,string>;
+    return c.json(render({ people, files: currentFiles }, q));
   });
   app.get("/api/preview/:key", (c) => {
     const key = c.req.param("key");
@@ -373,7 +373,10 @@ export function createApp(root: string, stateDir = root) {
 }
 if (import.meta.main) {
   serve({
-    fetch: createApp(process.env.PHOTO_DATA_DIR || "local", process.env.PHOTO_STATE_DIR).fetch,
+    fetch: createApp(
+      process.env.PHOTO_DATA_DIR || "local",
+      process.env.PHOTO_STATE_DIR,
+    ).fetch,
     hostname: "127.0.0.1",
     port: Number(process.env.PORT || 18808),
   });

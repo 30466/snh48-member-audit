@@ -1,3 +1,4 @@
+import { staticPath } from "./static.ts";
 // Run only on an isolated Linux host. Input is the private *catalog*, never images.
 import {
   spawn,
@@ -45,14 +46,10 @@ const mixed = [...fixed, ...dynamic];
 const staticOnly = mode === "static";
 function path(q: string) {
   const p = new URLSearchParams(q);
-  if ((mode === "static" || mode === "hybrid") && fixed.includes(q))
-    return (
-      "/data/" +
-      (p.has("id")
-        ? "member/" + p.get("id")
-        : p.get("mode") + "/" + p.get("page")) +
-      ".json"
-    );
+  if (mode === "static" || mode === "hybrid") {
+    const file = staticPath(p);
+    if (file) return file;
+  }
   return "/api/gallery?" + p;
 }
 function request(q: string) {
