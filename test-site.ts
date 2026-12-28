@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -233,4 +233,16 @@ test("仅存档生成缩略图，缺文件不展示，预览不扣限额", async
     body: "{}",
   });
   assert.deepEqual(Buffer.from(await r.arrayBuffer()), file);
+});
+
+test("图库目录和可写配额目录可分离", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "photo-data-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const state = join(root, "state");
+  mkdirSync(state);
+  writeFileSync(join(root, "catalog.json"), "[]");
+  const app = createApp(root, state);
+  assert.equal((await app.request("/api/gallery")).status, 200);
+  assert.ok(existsSync(join(state, "quota.sqlite")));
+  assert.ok(!existsSync(join(root, "quota.sqlite")));
 });

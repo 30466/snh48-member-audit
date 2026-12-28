@@ -47,3 +47,16 @@ npm ci
 npm run build
 node_modules/.bin/esbuild server.ts --bundle --platform=node --format=esm --outfile=dist/server.mjs
 ```
+
+### 独立存储与账号
+
+生产 API 运行目录为 /www/projects/photo_api，使用专属用户 photo_api。宝塔按 Node 项目启动，单文件包已内置服务端依赖，仍需保留 node_modules 目录供面板检查。前端只放在 /www/wwwroot/photo.abm48.com。启动环境如下。
+
+```sh
+PHOTO_TRUST_PROXY=1 PHOTO_DATA_DIR=/www/storage/photo.abm48.com PHOTO_STATE_DIR=/var/lib/photo_api node dist/server.mjs
+```
+
+- PHOTO_DATA_DIR 下的 catalog.json、images/ 和 previews/ 只需给 API 读取权限。不要设置公开静态映射。未设置时默认为工作目录下的 local。
+- PHOTO_STATE_DIR 保存可写的 quota.sqlite，未设置时跟随 PHOTO_DATA_DIR。
+- 上传包放 /www/photo-upload/，包含 images 顶层目录的 ZIP 解压到 /www/storage/photo.abm48.com/。检查层级、文件数、索引哈希及运行账号可读性后再移除临时包。
+- 采集程序仍在独立工作目录使用 local。启用周期任务前须设置独立发布步骤，将校验通过的原图、预览先同步到存储目录，最后原子替换 catalog.json，保留 API 组读权限。勿在宝塔自动递归改属主的运行目录存放采集密码。

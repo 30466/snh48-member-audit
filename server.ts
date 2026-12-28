@@ -116,9 +116,9 @@ function index(raw: Person[]) {
   });
   return { people, files };
 }
-export function createApp(root: string) {
+export function createApp(root: string, stateDir = root) {
   const app = new Hono();
-  const db = new DatabaseSync(join(root, "quota.sqlite"));
+  const db = new DatabaseSync(join(stateDir, "quota.sqlite"));
   db.exec(
     "CREATE TABLE IF NOT EXISTS access(ip TEXT, at INTEGER, success INTEGER)",
   );
@@ -370,7 +370,7 @@ export function createApp(root: string) {
 }
 if (import.meta.main) {
   serve({
-    fetch: createApp("local").fetch,
+    fetch: createApp(process.env.PHOTO_DATA_DIR || "local", process.env.PHOTO_STATE_DIR).fetch,
     hostname: "127.0.0.1",
     port: Number(process.env.PORT || 18808),
   });
