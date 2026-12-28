@@ -2,7 +2,12 @@ import { bounded } from "./bounded.ts";
 import { sqlite } from "./sqlite.ts";
 import { serve } from "@hono/node-server";
 import { createApp } from "../server.ts";
-const store = process.env.ENGINE === "json" ? undefined : sqlite();
+const store =
+  process.env.ENGINE === "mysql"
+    ? (await import("./mysql.ts")).mysql()
+    : process.env.ENGINE === "json"
+      ? undefined
+      : sqlite();
 if (store && process.env.ENGINE === "hybrid")
   store.query = bounded(store.query);
 const server = serve(
