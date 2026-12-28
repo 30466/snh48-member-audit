@@ -1,13 +1,13 @@
+import { bounded } from "./bounded.ts";
 import { sqlite } from "./sqlite.ts";
 import { serve } from "@hono/node-server";
 import { createApp } from "../server.ts";
+const store = process.env.ENGINE === "json" ? undefined : sqlite();
+if (store && process.env.ENGINE === "hybrid")
+  store.query = bounded(store.query);
 const server = serve(
   {
-    fetch: createApp(
-      ".",
-      ".",
-      process.env.ENGINE === "json" ? undefined : sqlite(),
-    ).fetch,
+    fetch: createApp(".", ".", store).fetch,
     hostname: "127.0.0.1",
     port: Number(process.env.PORT),
   },
