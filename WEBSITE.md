@@ -1,6 +1,6 @@
 # 图片网站
 
-[项目总览](README.md) · [采集运行手册](COLLECTION.md) · [身份审核](REVIEW.md)
+[项目总览](README.md) · [采集运行手册](COLLECTION.md) · [身份审核](REVIEW.md) · [读服务实测与优化计划](PERFORMANCE.md)
 
 ## 启动和部署
 
