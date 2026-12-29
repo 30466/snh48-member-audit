@@ -83,7 +83,8 @@ watch(mode, (k, old) => {
   previous = "";
   data.value.items = [];
   if (k === "archive" || old === "archive") clear();
-  panel.value = k === "square";
+  expanded.value = false;
+  panel.value = false;
   page.value = 1;
 });
 const filtered = computed(
@@ -202,7 +203,6 @@ watch(
       </button>
 
       <button
-        v-if="mode !== 'archive'"
         type="button"
         class="pill"
         :aria-expanded="panel"
@@ -243,7 +243,9 @@ watch(
             {{ v }}
           </button>
           <small v-if="!data.photoOptions?.[facet]?.length"
-            >当前范围没有这项资料，请移除部分条件。</small
+            >{{ mode === "archive" && !filtered && !data.total
+              ? "暂时没有可筛选的存档照片。"
+              : "当前范围没有这项资料，请移除部分条件。" }}</small
           >
         </div>
         <p>
