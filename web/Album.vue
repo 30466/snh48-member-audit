@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lookup } from "./client";
 import { links, originals } from "./download";
 import { computed, ref, onUnmounted } from "vue";
 import {
@@ -37,11 +38,7 @@ async function load() {
   }
   error.value = "";
   try {
-    const res = await fetch("/api/gallery?" + query, {
-      signal: controller.signal,
-    });
-    if (!res.ok) throw Error();
-    const result = await res.json();
+    const result = await lookup(String(query), controller.signal);
     if (controller.signal.aborted) return;
     member.value = result.items[0];
     if (!member.value) error.value = "该成员暂无符合条件的照片";

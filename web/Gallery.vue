@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lookup } from "./client";
 import { ref, computed, watch, toRef } from "vue";
 import { dimensions, type Dimension } from "../src/photoFilters.ts";
 import {
@@ -138,11 +139,7 @@ watch(
     const id = ++seq,
       timer = setTimeout(async () => {
         try {
-          const res = await fetch("/api/gallery?" + query, {
-            signal: ctrl.signal,
-          });
-          if (!res.ok) throw Error();
-          const body: Results = await res.json();
+          const body: Results = await lookup(query, ctrl.signal);
           if (!ctrl.signal.aborted && seq === id) {
             previous = query;
             data.value = body;

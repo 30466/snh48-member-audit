@@ -54,8 +54,11 @@ test("联动、历史头像、失效文件、预览和限额", async (t) => {
     ["avatar", "avatar", "portrait_history", "full_body", "full_body"],
   );
   assert.equal(r.items[0].cover, "https://example.org/a");
+  writeFileSync(join(root, "allow.json"), JSON.stringify([[key, path]]));
+  const limited = createApp(root, root, true);
+  assert.equal((await limited.request("/api/gallery")).status, 404);
   const post = () =>
-    app.request("/api/archive/" + key, {
+    limited.request("/api/archive/" + key, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
@@ -260,7 +263,6 @@ test("图库目录和可写配额目录可分离", async (t) => {
 import { albumLink, albumQuery } from "./web/model.ts";
 import { originals, archive } from "./web/download.ts";
 
-
 test("相册链接保留来源和多选年份，不允许查询覆盖成员 ID", () => {
   const url = albumLink("F284", "archive", {
     era: "2023|2024",
@@ -278,18 +280,27 @@ test("相册链接保留来源和多选年份，不允许查询覆盖成员 ID",
   assert.equal(albumLink(1000, "live", {}), "/member/1000");
 });
 
-test("外链清单去重并排除存档，存档保留配额和图片校验",async t=>{
-  assert.deepEqual(originals([{url:"https://example.org/a"},{url:null},{url:"https://example.org/a"}]),["https://example.org/a"]);
-  const signal=new AbortController().signal;
-  let calls=0;
-  t.mock.method(globalThis,"fetch",async (url:string)=>{
-    assert.equal(url,"/api/archive/"+"a".repeat(64));
-    return calls++ ? new Response("<html>") : new Response(null,{status:429});
+test("外链清单去重并排除存档，存档保留配额和图片校验", async (t) => {
+  assert.deepEqual(
+    originals([
+      { url: "https://example.org/a" },
+      { url: null },
+      { url: "https://example.org/a" },
+    ]),
+    ["https://example.org/a"],
+  );
+  const signal = new AbortController().signal;
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "/api/archive/" + "a".repeat(64));
+    return calls++
+      ? new Response("<html>")
+      : new Response(null, { status: 429 });
   });
-  await assert.rejects(archive("../","成员",signal));
-  assert.equal(await archive("a".repeat(64),"成员",signal),false);
-  await assert.rejects(archive("a".repeat(64),"成员",signal));
-  assert.equal(calls,2);
+  await assert.rejects(archive("../", "成员", signal));
+  assert.equal(await archive("a".repeat(64), "成员", signal), false);
+  await assert.rejects(archive("a".repeat(64), "成员", signal));
+  assert.equal(calls, 2);
 });
 
 import { albumUrls } from "./src/saveAlbum.ts";
@@ -308,4 +319,54 @@ test("本机下载只接收已支持的来源链接，去重并排除站内存�
     "http://127.0.0.1/test.jpg",
   ])
     assert.throws(() => albumUrls(value));
+});
+
+import { pack } from "./bench/pack.ts";
+import { search } from "./web/staticQuery.ts";
+test("静态查询允许同图跨来源，拒绝跨版本拼接年份和队伍，存档不泄漏路径", async () => {
+  const raw = [
+    {
+      id: "F1",
+      name: "甲",
+      group: "SNH48",
+      photos: [
+        {
+          kind: "avatar",
+          source: "官网",
+          state: "live",
+          sha: "a",
+          url: "https://example.org/a",
+          variants: [
+            {
+              kind: "portrait_history",
+              source: "粉丝站",
+              url: "https://example.org/b",
+              year: 2024,
+              team: "GNZ48_TEAM_G",
+            },
+            {
+              kind: "portrait_history",
+              source: "粉丝站",
+              url: "https://example.org/c",
+              year: 2023,
+              team: "SNH48_TEAM_X",
+            },
+          ],
+        },
+        {
+          kind: "avatar",
+          state: "changed",
+          sha: "b".repeat(64),
+          path: "private.jpg",
+        },
+      ],
+    },
+  ];
+  const { details, ...sheet } = pack(raw);
+  const run = (q: string) =>
+    search({ ...sheet, size: 5 }, q, async (id) => details[id]);
+  assert.equal((await run("source=官网&era=2024&unit=Team G")).total, 1);
+  assert.equal((await run("source=官网&era=2024&unit=Team X")).total, 0);
+  assert.equal((await run("mode=archive&id=F1")).total, 1);
+  assert.ok(!JSON.stringify(details).includes("private.jpg"));
 });

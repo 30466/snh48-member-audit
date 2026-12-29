@@ -116,19 +116,22 @@ export function index(raw: Person[]) {
   });
   return { people, files };
 }
-export function createApp(root: string, stateDir = root) {
+export function createApp(root: string, stateDir = root, archiveOnly = false) {
   const app = new Hono();
   const db = new DatabaseSync(join(stateDir, "quota.sqlite"));
   db.exec(
     "CREATE TABLE IF NOT EXISTS access(ip TEXT, at INTEGER, success INTEGER)",
   );
-  const manifest = join(root, "catalog.json");
+  const manifest = join(root, archiveOnly ? "allow.json" : "catalog.json");
   let stamp = -1,
     cache: ReturnType<typeof index>;
   function current() {
     const t = statSync(manifest).mtimeMs;
     if (t !== stamp) {
-      cache = index(JSON.parse(readFileSync(manifest, "utf8")));
+      const payload = JSON.parse(readFileSync(manifest, "utf8"));
+      cache = archiveOnly
+        ? { people: [], files: new Map<string, string>(payload) }
+        : index(payload);
       stamp = t;
     }
     return cache;
@@ -144,168 +147,190 @@ export function createApp(root: string, stateDir = root) {
       "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'",
     );
   });
-  for (const path of ["/", "/about", "/member/:id"]) {
-    app.get(path, (c) => c.html(readFileSync("gallery.html", "utf8")));
-  }
-  app.get("/contact-qq.jpg", (c) =>
-    c.body(readFileSync("contact-qq.jpg"), 200, {
-      "Content-Type": "image/jpeg",
-    }),
-  );
-  app.get("/web.css", (c) =>
-    c.body(readFileSync("dist/web.css"), 200, { "Content-Type": "text/css" }),
-  );
-  app.get("/web.js", (c) =>
-    c.body(readFileSync("dist/web.js"), 200, {
-      "Content-Type": "text/javascript",
-    }),
-  );
-  app.get("/api/gallery", (c) => {
-    const { people, files: currentFiles } = current(),
-      q = c.req.query(),
-      live = q.mode !== "archive";
-    const list = people
-      .map((m) => ({
-        ...m,
-        photos: m.photos.filter(
-          (p) =>
-            (live && p.state === "live") || (p.key && currentFiles.has(p.key)),
-        ),
-      }))
-      .filter((m) => m.photos.length);
-    const keys = Object.keys(people[0]?.values || {});
-    const match = (m: (typeof list)[number], skip = "") =>
-      keys.every((k) => k === skip || !q[k] || m.values[k] === q[k]);
-    const options = Object.fromEntries(
-      keys.map((k) => [
-        k,
-        [
-          ...new Set(
-            list
-              .filter((m) => k === "group" || match(m, k))
-              .map((m) => m.values[k])
-              .filter(Boolean),
-          ),
-        ].sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true })),
-      ]),
+  if (!archiveOnly) {
+    app.get("/lookup.js", (c) =>
+      c.body(readFileSync("dist/lookup.js"), 200, {
+        "Content-Type": "text/javascript",
+      }),
     );
-    const matched = list.filter(
-      (m) =>
-        match(m) &&
-        m.search.includes(norm(q.q || "")) &&
-        (!q.id || String(m.id) === q.id),
-    );
-
-    const gallery = q.mode === "square" && !q.id;
-    const values = Object.fromEntries(
-      dims.map((k) => [k, new Set<string>()]),
-    ) as Record<Dimension, Set<string>>;
-    const selected = Object.fromEntries(
-      dims.map((k) => [k, new Set((q[k] || "").split("|").filter(Boolean))]),
-    ) as Record<Dimension, Set<string>>;
-    const active = dims.filter((k) => selected[k].size);
-    const rows = matched
-      .map((m) => {
-        const photos = m.photos.flatMap((p) => {
-          const { variants, ...rest } = p;
-          const sources = variants.map((v) => v.source);
-          const src = variants.find(
-            (v) => !selected.source.size || selected.source.has(v.source),
-          );
-          let choice: (typeof variants)[number] | undefined;
-          for (const v of variants) {
-            let missed: Dimension | undefined,
-              skip = false;
-            for (const k of active)
-              if (k === "source" ? !src : !selected[k].has(v[k])) {
-                if (missed) {
-                  skip = true;
-                  break;
-                }
-                missed = k;
-              }
-            if (skip) continue;
-            if (!missed) choice ??= v;
-            if (!missed || missed === "source")
-              for (const source of sources) values.source.add(source);
-            for (const k of dims)
-              if (k !== "source" && (!missed || missed === k) && v[k])
-                values[k].add(v[k]);
-          }
-          if (!choice || !src) return [];
-          const meta = active.some((k) => k !== "source")
-            ? choice
-            : variants.find((v) => v.era) || choice;
-          return [
-            {
-              ...rest,
-              kind: selected.type.size
-                ? choice.kind
-                : selected.source.size
-                  ? src.kind
-                  : p.kind,
-              url:
-                (meta.source === src.source ? meta.url : src.url) || rest.url,
-              source: src.source,
-              year: meta.era,
-              unit: meta.unit,
-              brand: meta.brand,
-              edition: meta.edition,
-              pose: meta.pose,
-              type: selected.type.size ? choice.type : src.type,
-            },
-          ];
-        });
-        return { ...m, photos };
-      })
-      .filter((m) => m.photos.length);
-    const photoOptions = Object.fromEntries(
-      dims.map((k) => [
-        k,
-        [...values[k]].sort((a, b) =>
-          k === "era"
-            ? Number(b) - Number(a)
-            : a.localeCompare(b, "zh-CN", { numeric: true }),
-        ),
-      ]),
-    );
-    const flat = gallery
-      ? rows
-          .flatMap((m) =>
-            m.photos.map((p) => ({
-              id: m.id,
-              name: m.name,
-              group: m.values.group,
-              photo: p,
-            })),
-          )
-          .sort((a, b) => Number(b.photo.year) - Number(a.photo.year))
-      : [];
-    const total = gallery ? flat.length : rows.length;
-    const pages = Math.ceil(total / 20),
-      page = Math.max(1, Math.min(pages, Math.trunc(Number(q.page) || 1)));
-    const start = (page - 1) * 20;
-    const items = gallery
-      ? flat.slice(start, start + 20)
-      : rows.slice(start, start + 20).map((m) => ({
-          id: m.id,
-          name: m.name,
-          group: m.values.group,
-          count: m.photos.length,
-          cover:
-            m.photos.find((p) => p.kind === "avatar")?.preview ??
-            m.photos[0].preview,
-          photos: q.id ? m.photos : undefined,
-        }));
-    return c.json({
-      items,
-      total,
-      photoOptions,
-      pages,
-      page,
-      options,
+    app.get("/data/*", (c) => {
+      const file = c.req.path.slice(6);
+      if (
+        !/^(?:home|[a-f0-9]{16}\/(?:index|[0-9]+|member\/[FO]?\d+))\.json$/.test(
+          file,
+        )
+      )
+        return c.notFound();
+      const path = join(root, "public-test/data", file);
+      if (!existsSync(path)) return c.notFound();
+      return c.body(readFileSync(path), 200, {
+        "Content-Type": "application/json",
+      });
     });
-  });
+    for (const path of ["/", "/about", "/member/:id"]) {
+      app.get(path, (c) => c.html(readFileSync("gallery.html", "utf8")));
+    }
+    app.get("/contact-qq.jpg", (c) =>
+      c.body(readFileSync("contact-qq.jpg"), 200, {
+        "Content-Type": "image/jpeg",
+      }),
+    );
+    app.get("/web.css", (c) =>
+      c.body(readFileSync("dist/web.css"), 200, { "Content-Type": "text/css" }),
+    );
+    app.get("/web.js", (c) =>
+      c.body(readFileSync("dist/web.js"), 200, {
+        "Content-Type": "text/javascript",
+      }),
+    );
+    app.get("/api/gallery", (c) => {
+      const { people, files: currentFiles } = current(),
+        q = c.req.query(),
+        live = q.mode !== "archive";
+      const list = people
+        .map((m) => ({
+          ...m,
+          photos: m.photos.filter(
+            (p) =>
+              (live && p.state === "live") ||
+              (p.key && currentFiles.has(p.key)),
+          ),
+        }))
+        .filter((m) => m.photos.length);
+      const keys = Object.keys(people[0]?.values || {});
+      const match = (m: (typeof list)[number], skip = "") =>
+        keys.every((k) => k === skip || !q[k] || m.values[k] === q[k]);
+      const options = Object.fromEntries(
+        keys.map((k) => [
+          k,
+          [
+            ...new Set(
+              list
+                .filter((m) => k === "group" || match(m, k))
+                .map((m) => m.values[k])
+                .filter(Boolean),
+            ),
+          ].sort((a, b) => a.localeCompare(b, "zh-CN", { numeric: true })),
+        ]),
+      );
+      const matched = list.filter(
+        (m) =>
+          match(m) &&
+          m.search.includes(norm(q.q || "")) &&
+          (!q.id || String(m.id) === q.id),
+      );
+
+      const gallery = q.mode === "square" && !q.id;
+      const values = Object.fromEntries(
+        dims.map((k) => [k, new Set<string>()]),
+      ) as Record<Dimension, Set<string>>;
+      const selected = Object.fromEntries(
+        dims.map((k) => [k, new Set((q[k] || "").split("|").filter(Boolean))]),
+      ) as Record<Dimension, Set<string>>;
+      const active = dims.filter((k) => selected[k].size);
+      const rows = matched
+        .map((m) => {
+          const photos = m.photos.flatMap((p) => {
+            const { variants, ...rest } = p;
+            const sources = variants.map((v) => v.source);
+            const src = variants.find(
+              (v) => !selected.source.size || selected.source.has(v.source),
+            );
+            let choice: (typeof variants)[number] | undefined;
+            for (const v of variants) {
+              let missed: Dimension | undefined,
+                skip = false;
+              for (const k of active)
+                if (k === "source" ? !src : !selected[k].has(v[k])) {
+                  if (missed) {
+                    skip = true;
+                    break;
+                  }
+                  missed = k;
+                }
+              if (skip) continue;
+              if (!missed) choice ??= v;
+              if (!missed || missed === "source")
+                for (const source of sources) values.source.add(source);
+              for (const k of dims)
+                if (k !== "source" && (!missed || missed === k) && v[k])
+                  values[k].add(v[k]);
+            }
+            if (!choice || !src) return [];
+            const meta = active.some((k) => k !== "source")
+              ? choice
+              : variants.find((v) => v.era) || choice;
+            return [
+              {
+                ...rest,
+                kind: selected.type.size
+                  ? choice.kind
+                  : selected.source.size
+                    ? src.kind
+                    : p.kind,
+                url:
+                  (meta.source === src.source ? meta.url : src.url) || rest.url,
+                source: src.source,
+                year: meta.era,
+                unit: meta.unit,
+                brand: meta.brand,
+                edition: meta.edition,
+                pose: meta.pose,
+                type: selected.type.size ? choice.type : src.type,
+              },
+            ];
+          });
+          return { ...m, photos };
+        })
+        .filter((m) => m.photos.length);
+      const photoOptions = Object.fromEntries(
+        dims.map((k) => [
+          k,
+          [...values[k]].sort((a, b) =>
+            k === "era"
+              ? Number(b) - Number(a)
+              : a.localeCompare(b, "zh-CN", { numeric: true }),
+          ),
+        ]),
+      );
+      const flat = gallery
+        ? rows
+            .flatMap((m) =>
+              m.photos.map((p) => ({
+                id: m.id,
+                name: m.name,
+                group: m.values.group,
+                photo: p,
+              })),
+            )
+            .sort((a, b) => Number(b.photo.year) - Number(a.photo.year))
+        : [];
+      const total = gallery ? flat.length : rows.length;
+      const pages = Math.ceil(total / 20),
+        page = Math.max(1, Math.min(pages, Math.trunc(Number(q.page) || 1)));
+      const start = (page - 1) * 20;
+      const items = gallery
+        ? flat.slice(start, start + 20)
+        : rows.slice(start, start + 20).map((m) => ({
+            id: m.id,
+            name: m.name,
+            group: m.values.group,
+            count: m.photos.length,
+            cover:
+              m.photos.find((p) => p.kind === "avatar")?.preview ??
+              m.photos[0].preview,
+            photos: q.id ? m.photos : undefined,
+          }));
+      return c.json({
+        items,
+        total,
+        photoOptions,
+        pages,
+        page,
+        options,
+      });
+    });
+  }
   app.get("/api/preview/:key", (c) => {
     const key = c.req.param("key");
     if (!current().files.has(key)) return c.notFound();
@@ -375,7 +400,11 @@ export function createApp(root: string, stateDir = root) {
 }
 if (import.meta.main) {
   serve({
-    fetch: createApp(process.env.PHOTO_DATA_DIR || "local", process.env.PHOTO_STATE_DIR).fetch,
+    fetch: createApp(
+      process.env.PHOTO_DATA_DIR || "local",
+      process.env.PHOTO_STATE_DIR,
+      process.env.ARCHIVE_ONLY === "1",
+    ).fetch,
     hostname: "127.0.0.1",
     port: Number(process.env.PORT || 18808),
   });
