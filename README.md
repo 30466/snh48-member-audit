@@ -2,7 +2,47 @@
 
 从官网、塞纳河档案和粉丝站采集照片，保留历史版本。成员相册和照片广场使用同一份照片并集，失效存档是其中有本地备份且已没有有效直链的子集。
 
-## 模块与入口
+## 固定页面 · 预先生成 JSON
+
+**实验分支** · [返回主线对照表](https://github.com/30466/snh48-member-audit/blob/main/README.md#架构选择与分支导航) · [统一实验说明](https://github.com/30466/snh48-member-audit/blob/bench/compare/bench/README.md)
+
+`npm start` 启动这里保留的原网站。下图说明 `bench/` 中的实验，未替换生产部署。
+
+更新时提前把每一页算好。访问第 3 页就是取第 3 个文件，服务器无需临时查询。
+
+```mermaid
+flowchart TD
+    U["测试客户端"]:::a
+    N["Nginx"]:::a
+    P["成员、广场、存档列表<br/>每页一个 JSON"]:::c
+    A["单人相册 JSON"]:::c
+    B["TypeScript 离线分页并导出"]:::a
+    X["任意组合筛选未实现"]:::d
+    U -->|固定请求| N
+    N --> P
+    N --> A
+    B -.-> P
+    B -.-> A
+    U -->|新增筛选条件| X
+    classDef a fill:#f1f5f9,stroke:#8494ac,color:#18283e
+    classDef c fill:#e9f7ee,stroke:#28955a,color:#12442b
+    classDef d fill:#fff4df,stroke:#bd832e,color:#643806
+```
+
+| 访客操作 | 本方案如何处理 |
+| --- | --- |
+| 搜成员 | 可用已知 ID 找到成员文件，未实现任意姓名搜索。 |
+| 选照片 | 只提供已生成的范围，不能临时组合年份、队伍等条件。 |
+| 翻页 | TypeScript 导出时切为每页 20 项。Nginx 只按路径返回文件。 |
+| 下载失效原图 | 能列出存档条目。纯静态实验不提供限额下载，私有原图不能放入公开目录。 |
+
+**优势**　固定页面易缓存，测试时没有独立的 Node 查询进程。
+
+**取舍**　无法独立满足当前网站的搜索和联动筛选。需要浏览器计算的版本见 [`bench/browser-index`](https://github.com/30466/snh48-member-audit/blob/bench/browser-index/README.md)。
+
+[分页生成](bench/generate.ts) · [导出](bench/export.ts) · [路径规则](bench/static.ts)
+
+## 模块与入口（原网站和公共采集流程）
 
 | 职责 | 实现 | 运行方式 |
 | --- | --- | --- |
@@ -11,20 +51,7 @@
 | [身份核对](REVIEW.md) | 独立 Vue 3 + Hono，src/identity.ts 和 src/shared.ts 计算归属 | npm run review，本机 18809，按需运行 |
 | [数据库与备份](PHOTO_DATABASE.md) | MySQL 8，Flyway 版本管理，磁盘保存图片 | 首次初始化或升级时检查 |
 
-```mermaid
-flowchart LR
- A[三源独立采集] --> B[(MySQL 历次记录)]
- A --> C[本地图片文件]
- B --> D[成员映射]
- E[本机审核台] --> D
- D --> F[跨批次合并及链接判定]
- C --> F
- F --> G[网站索引及存档预览]
- G --> H[Hono 网站]
- H --> I[Vue 相册和广场]
- I --> J[有效图片由浏览器直连来源站]
- I --> K[存档原图经网站限额下载]
-```
+以下为各分支共用的采集背景。官网、塞纳河档案和粉丝站分别入库，按成员映射合并历史批次。公开网站的有效图片直接从来源站加载，私有备份不随实验代码发布。
 
 ## 三个来源
 
@@ -52,7 +79,7 @@ flowchart LR
 
 图片库独立运行，周任务不需要 CP 仓库、CP 迁移脚本或总选私有数据。两种结构共用一个源库连接。[兼容规则与离线演练](PHOTO_DATABASE.md#合作者备份)。
 
-## 本地运行
+## 原网站本地运行
 
 使用 Node.js 24.12+。在根目录运行 npm ci 和 npm run build。已有数据先按数据库文档升级，再运行 node src/jobs.ts catalog 和 npm start。空仓库不含图片、凭据和业务数据，首次采集按运行手册操作。
 
