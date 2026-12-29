@@ -87,7 +87,7 @@ load();
           </h1>
         </div>
         <div class="actions">
-          <button class="pill" @click="copy">复制链接</button>
+          <button class="pill" @click="copy">分享</button>
           <button
             v-if="urls.length"
             class="pill primary"
