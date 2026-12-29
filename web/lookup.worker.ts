@@ -12,6 +12,12 @@ type Chunk = {
   rows: [string, string, boolean, string | null, string, ...string[]][];
 };
 const cache = new Map<number, Promise<Chunk>>();
+function getIndex(version: string) {
+  return (index ??= get(version + "/index").catch((e) => {
+    index = undefined;
+    throw e;
+  }));
+}
 async function load(query: string) {
   const { version, home, square } = await (init ??= get("home").catch((e) => {
     init = undefined;
@@ -24,7 +30,14 @@ async function load(query: string) {
   );
   if (!extra && mode !== "archive") {
     const id = params.get("id");
-    if (!id) return mode === "square" ? square : home;
+    if (!id) {
+      const network = (
+        navigator as Navigator & { connection?: { saveData?: boolean } }
+      ).connection;
+      if (!index && !network?.saveData)
+        setTimeout(() => void getIndex(version).catch(() => {}), 250);
+      return mode === "square" ? square : home;
+    }
     if (/^[FO]?\d+$/.test(id)) {
       const r = await fetch("/data/" + version + "/member/" + id + ".json");
       if (r.ok) return r.json();
@@ -32,10 +45,7 @@ async function load(query: string) {
       throw Error();
     }
   }
-  const sheet = await (index ??= get(version + "/index").catch((e) => {
-    index = undefined;
-    throw e;
-  }));
+  const sheet = await getIndex(version);
   return search(sheet, query, async (id): Promise<Detail> => {
     const key = Math.floor(id / sheet.size);
     let pending = cache.get(key);

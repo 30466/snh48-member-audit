@@ -121,7 +121,7 @@ function turn(n: number) {
 watch(term, () => (page.value = 1));
 watch(
   [term, filters, page, mode, chosen],
-  (_, __, cancel) => {
+  ([input], [oldInput], cancel) => {
     const query = new URLSearchParams({
       ...filters.value,
       ...params.value,
@@ -137,23 +137,26 @@ watch(
     loading.value = true;
     const ctrl = new AbortController();
     const id = ++seq,
-      timer = setTimeout(async () => {
-        try {
-          const body: Results = await lookup(query, ctrl.signal);
-          if (!ctrl.signal.aborted && seq === id) {
-            previous = query;
-            data.value = body;
-            page.value = body.page;
-            resetPage();
-            error.value = "";
+      timer = setTimeout(
+        async () => {
+          try {
+            const body: Results = await lookup(query, ctrl.signal);
+            if (!ctrl.signal.aborted && seq === id) {
+              previous = query;
+              data.value = body;
+              page.value = body.page;
+              resetPage();
+              error.value = "";
+            }
+          } catch {
+            if (!ctrl.signal.aborted && seq === id)
+              error.value = "加载失败，请刷新";
+          } finally {
+            if (!ctrl.signal.aborted && seq === id) loading.value = false;
           }
-        } catch {
-          if (!ctrl.signal.aborted && seq === id)
-            error.value = "加载失败，请刷新";
-        } finally {
-          if (!ctrl.signal.aborted && seq === id) loading.value = false;
-        }
-      }, 120);
+        },
+        input && input !== oldInput ? 120 : 0,
+      );
     cancel(() => {
       clearTimeout(timer);
       ctrl.abort();
@@ -173,7 +176,7 @@ watch(
           {{
             mode !== "archive"
               ? "头像、历年公式照与队服照"
-              : "本地存档原图 · 每个 IP 每小时可下载 100 张"
+              : "本地存档原图 · 每个 IP 每小时可下载 500 张"
           }}
         </p>
       </div>

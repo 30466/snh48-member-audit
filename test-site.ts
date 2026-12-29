@@ -69,7 +69,7 @@ test("联动、历史头像、失效文件、预览和限额", async (t) => {
     ).json();
     assert.equal(result.total, mode === "square" ? 15 : 3);
   }
-  for (let i = 0; i < 100; i++) assert.equal((await post()).status, 200);
+  for (let i = 0; i < 500; i++) assert.equal((await post()).status, 200);
   assert.equal((await post()).status, 429);
   assert.equal((await app.request("/api/gallery")).status, 200);
 });
@@ -321,7 +321,7 @@ test("本机下载只接收已支持的来源链接，去重并排除站内存�
     assert.throws(() => albumUrls(value));
 });
 
-import { pack } from "./bench/pack.ts";
+import { pack } from "./src/pack.ts";
 import { search } from "./web/staticQuery.ts";
 test("静态查询允许同图跨来源，拒绝跨版本拼接年份和队伍，存档不泄漏路径", async () => {
   const raw = [

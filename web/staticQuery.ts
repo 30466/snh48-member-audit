@@ -1,4 +1,4 @@
-import type { pack } from "../bench/pack.ts";
+import type { pack } from "../src/pack.ts";
 type Packed = ReturnType<typeof pack>;
 export type Sheet = Omit<Packed, "details"> & { size: number };
 export type Detail = Packed["details"][number];

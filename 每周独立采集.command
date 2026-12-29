@@ -22,3 +22,4 @@ fi
 node src/jobs.ts retired
 node src/jobs.ts mapping
 node src/jobs.ts catalog --weekly
+node src/exportStatic.ts

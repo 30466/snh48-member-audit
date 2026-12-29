@@ -24,7 +24,7 @@ async function start() {
   try {
     if (await archive(key.value, name.value, ctrl.signal))
       dialog.value?.close();
-    else message.value = "已达到每小时 100 张的限额，请稍后再试。";
+    else message.value = "已达到每小时 500 张的限额，请稍后再试。";
   } catch {
     if (!ctrl.signal.aborted) message.value = "下载失败，请重试。";
   } finally {
@@ -41,7 +41,7 @@ async function start() {
         ×
       </button>
     </div>
-    <p>每个 IP 每小时可下载 100 张存档原图。</p>
+    <p>每个 IP 每小时可下载 500 张存档原图。</p>
     <p role="status">{{ message }}</p>
     <button class="pill primary" :disabled="busy" @click="start">
       {{ busy ? "下载中…" : "下载存档" }}

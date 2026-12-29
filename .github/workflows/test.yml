@@ -18,3 +18,12 @@ jobs:
         run: |
           sudo systemctl start mysql
           PHOTO_MYSQL_SOCKET=/var/run/mysqld/mysqld.sock MYSQL_PWD=root RUN_PHOTO_DB_TEST=1 npm test
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: archive/go.mod
+          cache-dependency-path: archive/go.sum
+      - run: cd archive && go test ./...

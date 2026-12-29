@@ -2,7 +2,11 @@
 
 [项目总览](README.md) · [数据库与凭据](PHOTO_DATABASE.md) · [审核](REVIEW.md) · [网站](WEBSITE.md)
 
-## 只设置一项定时任务
+## 生产与本地分开运行
+
+宝塔服务器使用文末的 photo-weekly.service。下方通用脚本供本机或单机使用，**不要在服务器同时启用两套调度**。两套入口均生成静态数据。MySQL 只在采集与审核时访问。
+
+## 本机通用定时任务
 
 在宝塔计划任务中选择 Shell，每周一北京时间 02:00，以固定用户执行。先准备 Node、MySQL 客户端、mysqldump、Flyway、flock、授权的源库只读连接和本机临时库管理权限，确认任务用户的 HOME、PATH、数据库和磁盘空间。Flyway 只校验图库本身。合作者备份不再执行 CP 迁移，详见[数据库文档](PHOTO_DATABASE.md#合作者备份)。
 
@@ -32,10 +36,18 @@ Linux 使用 flock 防止周任务重叠，分项任务另有 PID 锁。请求�
 
 ## 宝塔线上部署（与上面的通用任务二选一）
 
-线上仅由宝塔「成员影像库 · 三源每周更新」每周一 02:00（Asia/Shanghai）执行 `systemctl start photo-weekly.service`。不再启用另一个 timer。服务运行 /opt/snh48-member-audit/weekly-server.sh。Node API 与采集程序分开，网站无需持有源库密码。不要将服务脚本放到网站可写目录。
+线上仅由宝塔「成员影像库 · 三源每周更新」每周一 02:00（Asia/Shanghai）执行 `systemctl start photo-weekly.service`。不再启用另一个 timer。服务运行 /opt/snh48-member-audit/weekly-server.sh。Go 存档 API 与采集程序分开，网站无需持有源库密码。不要将服务脚本放到网站可写目录。
 
 1. 在服务器 /root/.config/snh48-member-audit/source.cnf 的 [client] 下填写 host、port、user、password，使用授权的备份账号。source.database 只写源库名。两个文件权限 600。禁止将真实配置提交版本库。预检会临时将客户端配置交给专用的 photo_collect 账号使用，退出后清理临时配置。
 2. 采集用户家目录 /var/lib/photo_collect 下的 .config/snh48-member-audit/ 存放本机 writer.cnf、restore-sandbox.cnf 和 unattended 标志。前者用于查询、追加图库记录，后者限于 gallerytmp 前缀的随机临时库，不能授予全局建用户权限。合作者原始备份保存在采集用户的 .local/share/snh48-member-audit/partner/，需定期检查空间。
 3. 服务器不执行迁移。发布包 weekly-schema.tsv 来自经校验的本地库，按 installed_rank 依次导出 flyway_schema_history 的 version、script、checksum、success 四列（无表头、制表符分隔）。线上逐行比对历史，不能替代 Flyway validate。升级后需重新验证迁移并更新基线。
-4. 采集程序 local/images 和 local/previews 指向 /www/storage/photo.abm48.com/ 对应目录。依次采集合作者、官网、粉丝站，复查旧地址、计算映射、构建候选索引。API 账号检查图片可读性后原子替换 catalog.json。任何一步失败保留原索引，已追加的采集历史仍保留。
+4. 采集程序 local/images 和 local/previews 指向 /www/storage/photo.abm48.com/ 对应目录。依次采集合作者、官网、粉丝站，复查旧地址、计算映射、构建候选索引。API 账号检查图片可读性后发布版本目录。任何一步失败保留原索引，已追加的采集历史仍保留。
 5. 在 /opt/snh48-member-audit 下执行 `bash weekly-server.sh --check` 只核对本地配置和源库连接。`bash weekly-server.sh --offline-check` 使用本地历史重建候选索引并检查权限，不连接合作者、不发布。查看日志用 `journalctl -u photo-weekly.service -n 50`。缺少凭据、可用空间不足 5 GiB 或服务器关机错过定时点时，需要处理后在宝塔手动执行一次。
+
+## 静态版周更发布
+
+- [服务器脚本](weekly-server.sh) 固定使用 /opt/snh48-member-audit 的可信代码。除原有 src、依赖、映射基线和 weekly-schema.tsv，还要部署 web/staticQuery.ts。脚本由 root 管理，photo_collect 只能写 local，photo_api 读取图片，www 只读取公开数据。保留 5 GiB 空间保护和任务互斥。
+- 先校验数据库结构，然后采集合作者、官网和粉丝站，复查旧链接，生成身份映射，重建私有 catalog.json。照片条数下降超过 20% 时停止。导出静态数据和私有 allow.json 后验证文件权限及分片完整性。
+- 首次升级需要现有存储根目录的 catalog.json 和已经导入的本地 MySQL。执行 `bash weekly-server.sh --offline-check` 做本地候选导出和图片检查，再执行 `bash weekly-server.sh --publish-local` 使用本地历史发布，不访问远程三源。正常每周运行不加参数。网站和下载配置分别见 [WEBSITE.md](WEBSITE.md) 与 [ARCHIVE.md](ARCHIVE.md)。
+- 存储根目录 /www/storage/photo.abm48.com 下的 releases/版本号 包含 public/、home.json、allow.json、catalog.json。后两者为私有文件。只有准备完成才用同一文件系统的重命名切换 current 符号链接。Go 和 Nginx 共用 current。旧标签页通过版本号继续访问原分片。下载配额、图片原件与版本分开保存。
+- 记录 `readlink current` 的旧值。需要回退时暂停周更，在存储根目录核对旧版文件后，创建指向旧 releases/版本号 的临时符号链接，再用 `mv -Tf 临时链接 current` 替换。不要覆盖 quota.sqlite。至少保留上一个可用版本和缓存期间仍使用的版本。磁盘需监控，脚本不会清理历史备份。

@@ -28,7 +28,7 @@ for (const [port, staticUI] of [
             path,
           )
         ) {
-          file = "local/public-test" + path;
+          file = "local/public" + path;
         } else if (/^\/(about|member\/[FO]?\d+)?$/.test(path)) {
           file = "gallery.html";
           mime = "text/html";

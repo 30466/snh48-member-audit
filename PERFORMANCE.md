@@ -1,6 +1,6 @@
 # 成员影像库 · 网站读服务实验与改造顺序
 
-> **阅读顺序**　本文保留早期 Linux 测量记录。文中「纯静态」仅指固定文件，后续已验证浏览器动态筛选。当前优先验证 Go + SQLite，尚未替换线上服务。请先看[主线架构与分支导航](https://github.com/30466/snh48-member-audit/blob/main/README.md#架构选择与分支导航)和[移动端对照](https://github.com/30466/snh48-member-audit/blob/bench/browser-index/bench/README.md)。
+> **阅读顺序**　本文保留早期 Linux 测量记录。文中「纯静态」仅指固定文件，后续已验证浏览器动态筛选。后续选择静态查询和独立 Go 存档服务，见 [当前架构](README.md)。请先看[主线架构与分支导航](https://github.com/30466/snh48-member-audit/blob/main/README.md#架构选择与分支导航)和[移动端对照](https://github.com/30466/snh48-member-audit/blob/bench/browser-index/bench/README.md)。
 
 本次只改了公开站前端、静态资源加载和本机辅助下载。线上未更换服务、数据库或定时任务。以下数据来自本机独立 Linux 虚拟机，不能直接等同于宝塔的读数。
 

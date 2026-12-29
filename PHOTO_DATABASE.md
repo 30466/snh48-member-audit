@@ -4,7 +4,7 @@
 
 现有库运行 node src/jobs.ts validate。新迁移使用 node src/jobs.ts migrate。使用 Unix socket，默认 /tmp/mysql.sock，可设置 PHOTO_MYSQL_SOCKET。Flyway 目标固定为本机 3306 的 snh48_photos。配置目录 ~/.config/snh48-member-audit，秘密文件权限 600。勿提交配置、SQL 备份、名册、图片或人工判断。
 
-仅全新机器可用 node src/setup.ts 创建数据库、迁移及分权账号，需要本机 socket 管理员。若存在同名库、账号或配置目录则退出。既有安装沿用 writer.cnf、reader.cnf 和 ddl.secret。writer 只需业务表 SELECT、INSERT 及相关视图 SELECT。公开图库只读取 local/catalog.json，核对进程使用 writer。
+仅全新机器可用 node src/setup.ts 创建数据库、迁移及分权账号，需要本机 socket 管理员。若存在同名库、账号或配置目录则退出。既有安装沿用 writer.cnf、reader.cnf 和 ddl.secret。writer 只需业务表 SELECT、INSERT 及相关视图 SELECT。静态导出器读取 local/catalog.json，访客只读取公开 JSON，核对进程使用 writer。
 
 1. 原始基线只允许首次导入。先使用 source --images 采集，再执行 node src/jobs.ts seed local/source-exports/对应目录。程序核对文件指纹后写 member_snapshot、original_photos、photo_files。已有基线禁止覆盖。
 2. 官网独立记录 photo_batches、batch_members、captured_photos。每次重新取得名册，条件请求前校验存档，遇到 304 复用，内容变化保留旧版。新文件按 SHA-256 集中存入 local/images，批次清单不再各复制一份。旧官网或原库图片路径仍参与缓存读取。

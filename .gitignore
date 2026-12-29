@@ -59,3 +59,8 @@
 !/web/*.css
 !/vite.config.ts
 !/PERFORMANCE.md
+!/ARCHIVE.md
+!/archive/
+!/archive/*.go
+!/archive/go.mod
+!/archive/go.sum

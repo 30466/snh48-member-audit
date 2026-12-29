@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { index } from "../server.ts";
+import { index } from "./projection.ts";
 import { dims } from "../src/photoFilters.ts";
 
 export function pack(

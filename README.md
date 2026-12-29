@@ -1,59 +1,45 @@
 # SNH48 三源成员照片库
 
-从官网、塞纳河档案和粉丝站采集照片，保留历史版本。成员相册和照片广场使用同一份照片并集，失效存档是其中有本地备份且已没有有效直链的子集。
+**默认开发分支 `static-gallery`** · 成员相册、照片广场和失效存档共用一份按成员合并的历史图库。网站在浏览器里搜索和翻页。有效照片直连来源站，只有失效或换图且已备份的原图从本站下载。
 
-## 静态查询 · 计算放在访客设备
-
-**实验分支** · [返回主线对照表](https://github.com/30466/snh48-member-audit/blob/main/README.md#架构选择与分支导航)
-
-构建前端后运行 `node bench/exportStatic.ts`，再运行 `npm start`。查询在浏览器执行，本地 Hono 提供静态文件和存档接口。
-
-Vue 从静态文件取数据，浏览器的 Web Worker 在单独的线程中筛选。即使查询 API 不运行，也能搜索和翻页。
+| 模块 | 技术和责任 | 运维说明 |
+| --- | --- | --- |
+| 公开前端 | Vue 3、TypeScript、Web Worker。Nginx 提供页面和公开 JSON | [前端构建与路由](WEBSITE.md) |
+| 存档后端 | Go、SQLite。校验许可和文件，按 IP 限制原图下载 | [后端配置与测试](ARCHIVE.md) |
+| 周更任务 | TypeScript、MySQL、Sharp。采集三源、增量备份、生成并发布快照 | [定时任务与回退](COLLECTION.md) |
+| 内部维护 | 本机 Vue + Hono 核对身份，Flyway 管理采集表 | [身份审核](REVIEW.md) · [数据库](PHOTO_DATABASE.md) |
 
 ```mermaid
 flowchart TD
-    U["Vue 3 浏览器"]:::a
-    W["Web Worker<br/>搜索、联动、分页"]:::c
-    N["静态文件服务<br/>部署时可用 Nginx"]:::c
-    F["首页、相册、索引、分片"]:::c
-    B["TypeScript 离线生成"]:::a
-    D["独立下载接口"]:::b
-    L["私有原图 + SQLite 配额"]:::d
-    U --> W
-    W -->|按需取数据| N
-    N --> F
-    B -.-> F
-    U -->|下载存档| D
-    D --> L
-    classDef a fill:#f1f5f9,stroke:#8494ac,color:#18283e
-    classDef b fill:#e8f0ff,stroke:#3768cc,color:#173a7a
-    classDef c fill:#e9f7ee,stroke:#28955a,color:#12442b
-    classDef d fill:#fff4df,stroke:#bd832e,color:#643806
+ U["访客 · Vue 3"] --> W["浏览器 Web Worker<br/>搜索、组合筛选、排序、分页"]
+ W -->|按需读文件| N["Nginx 静态站点"]
+ N --> P["公开 JSON<br/>首页、成员相册、索引、分片"]
+ U -->|有效照片| X["来源站原图"]
+ U -->|存档预览或原图| R["Nginx 反向代理"]
+ R --> G["Go 存档服务"]
+ G --> A["私有许可清单、预览及备份"]
+ G -->|仅原图扣额度| Q["独立 SQLite<br/>每 IP 滚动一小时 500 张"]
+ T["每周一 02:00<br/>TypeScript 三源采集"] -.-> M["MySQL 历史和身份映射"]
+ T -.-> A
+ M -.->|离线生成并校验| P
+ style W fill:#e9f7ee,stroke:#28955a,color:#12442b
+ style G fill:#e8f0ff,stroke:#3768cc,color:#173a7a
+ style Q fill:#fff4df,stroke:#bd832e,color:#643806
 ```
 
-| 访客操作 | 本方案如何处理 |
-| --- | --- |
-| 搜成员 | 浏览器对成员索引做姓名、拼音、缩写和编号搜索。 |
-| 选照片 | Worker 按版本组合计算联动，复用已取回的分片。首次组合查询才需要加载索引。 |
-| 翻页 | 默认首页、广场首屏和未筛选相册已预生成，动态列表由 Worker 分页。 |
-| 下载失效原图 | 本分支提供 Hono 的 ARCHIVE_ONLY 模式。对比中独立 Go 下载服务来自 [`bench/go-sqlite`](https://github.com/30466/snh48-member-audit/blob/bench/go-sqlite/README.md)，两者无需同时运行。 |
+### 一次访问怎样完成
 
-**优势**　本轮预加载后连续换年份约 133 ms，广场首屏约 132 ms。常用操作可复用浏览器内的数据。
+1. 首页和照片广场首屏提前生成。浏览器在首页返回后预取紧凑索引，开启省流量时按需获取。普通分享链接直接读取成员 JSON。
+2. 11 类成员条件和 7 类照片条件可以联动。照片同类多选取并集，不同条件同时满足。官网链接可以借用同图粉丝站的年份，但年份、队伍等必须命中同一版本。浏览器按页显示 20 项，图片懒加载。
+3. 外链只提供查看和保存 TXT。Go 提供失效存档的 WebP 预览及单张原图下载，预览不扣额度。Go 停机时仍可浏览静态相册、筛选和访问外链。
+4. 周更发布新版本，已经打开的标签页继续读取原版本，刷新后切换。每周任务结束即退出。下载次数保留在版本目录以外。
 
-**取舍**　首次选年份约 550 ms。要维护版本目录、分片缓存和过期策略。只托管静态文件无法强制执行跨请求的下载限额。
+### 为什么选择浏览器筛选
 
-[导出](bench/exportStatic.ts) · [Worker](web/lookup.worker.ts) · [筛选](web/staticQuery.ts) · [浏览器对比](bench/README.md)
+照片按周更新，访客看到相同的数据，连续筛选可以复用本机已加载的分片。代价是首次查询新范围可能需要下载额外文件，手机也要承担计算。旧实验的[模拟移动端对照](bench/README.md)中，静态版连续切换年份较快，Go 查询版冷开分享相册较快。新版已调整预加载与点击等待时间，旧数字仅供参考。
 
-## 模块与入口（原网站和公共采集流程）
+[原主线 main 和分支对照](https://github.com/30466/snh48-member-audit/tree/main) 保留 Hono + 全量 JSON 的代码，可供回退。[Go 查询分支](https://github.com/30466/snh48-member-audit/tree/bench/go-sqlite)保留服务端筛选备选方案。切换 GitHub 默认分支不会自动更新宝塔。
 
-| 职责 | 实现 | 运行方式 |
-| --- | --- | --- |
-| [公众网站](WEBSITE.md) | Vue 3 + TypeScript，Node.js + Hono，SQLite 记录下载次数 | npm start，常驻 18808 |
-| [采集和发布](COLLECTION.md) | TypeScript 命令行 src/jobs.ts，MySQL 保存历史，Sharp 生成预览 | 宝塔每周一 02:00 调用一次 |
-| [身份核对](REVIEW.md) | 独立 Vue 3 + Hono，src/identity.ts 和 src/shared.ts 计算归属 | npm run review，本机 18809，按需运行 |
-| [数据库与备份](PHOTO_DATABASE.md) | MySQL 8，Flyway 版本管理，磁盘保存图片 | 首次初始化或升级时检查 |
-
-以下为各分支共用的采集背景。官网、塞纳河档案和粉丝站分别入库，按成员映射合并历史批次。公开网站的有效图片直接从来源站加载，私有备份不随实验代码发布。
 
 ## 三个来源
 
@@ -83,7 +69,7 @@ flowchart TD
 
 ## 本地运行
 
-使用 Node.js 24.12+。在根目录运行 npm ci 和 npm run build。已有数据先按数据库文档升级，依次运行 `node src/jobs.ts catalog`、`node bench/exportStatic.ts` 和 `npm start`。空仓库不含图片、凭据和业务数据，首次采集按运行手册操作。
+使用 Node.js 24.12+。在根目录运行 npm ci 和 npm run build。已有数据先按数据库文档升级，依次运行 `node src/jobs.ts catalog` 和 `npm start`。空仓库不含图片、凭据和业务数据，首次采集按运行手册操作。
 
 | 入口 | 命令 | 用途 |
 | --- | --- | --- |
@@ -100,3 +86,5 @@ flowchart TD
 ## 测试
 
 npm run build 检查类型并打包两个前端。npm test 运行离线测试。RUN_PHOTO_DB_TEST=1 npm test 另在随机临时 MySQL 库验证迁移、审核和历史并集，需本机测试库管理权限。
+
+Go 服务测试在 archive 下运行 `go test ./...`。生产配置见 [ARCHIVE.md](ARCHIVE.md)。

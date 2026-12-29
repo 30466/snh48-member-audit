@@ -3,7 +3,8 @@
   "type": "module",
   "scripts": {
     "build": "vue-tsc --noEmit && vite build && esbuild web/lookup.worker.ts --bundle --minify --format=esm --outfile=dist/lookup.js && esbuild review=src/web.ts --bundle --alias:vue=vue/dist/vue.esm-browser.prod.js --outdir=dist",
-    "start": "node server.ts",
+    "publish:data": "node src/exportStatic.ts",
+    "start": "npm run publish:data && node server.ts",
     "test": "node --test test-site.ts src/test.ts",
     "review": "node src/api.ts"
   },

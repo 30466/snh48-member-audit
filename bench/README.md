@@ -1,6 +1,6 @@
 # 手机端静态查询与 Go + SQLite 对照
 
-建议优先用 Go + SQLite 查询和存档服务。两种方案都保留 Vue 和离线 TypeScript 采集、MySQL 历史库。当前只是本机实验，未改线上站点。
+以下是早期实验记录。当前已采用静态查询与独立下载服务。两种方案都保留 Vue 和离线 TypeScript 采集、MySQL 历史库。当前只是本机实验，未改线上站点。
 
 ## 对照结果
 
@@ -26,7 +26,7 @@ Go 进程数据来自 bench/go-sqlite 同一份程序，先在合并版完成 8 
 
 ## 本地重现
 
-1. 需本机私有 local/catalog.json，在本分支执行 npm ci、npm run build、node bench/exportStatic.ts、npm start。试验版网站只用 /data 和 lookup.js 查询。私有 allow.json 和原图永远不放在静态目录。预览和存档仍走受控接口。
+1. 需本机私有 local/catalog.json，在本分支执行 npm ci、npm run build、node src/exportStatic.ts、npm start。试验版网站只用 /data 和 lookup.js 查询。私有 allow.json 和原图永远不放在静态目录。预览和存档仍走受控接口。
 2. 双版本对比时从主线 65c1726 构建 web.js 和 web.css，复制到本分支 local/baseui/。在 bench/go-sqlite 工作区用相同快照启动 18828 的 Go，另用 PORT=18827 node server.ts 启动 Hono 基准。
 3. 本分支运行 node bench/lab.mjs，另一个终端运行 node bench/browser.mjs。需本机 Chrome 及 playwright-core，可通过 PLAYWRIGHT_PATH 指定模块路径。
 4. 计时要重启 lab，用 TIMING=1 node bench/lab.mjs，分别运行 TIMING=1 node bench/browser.mjs 和 node bench/album.mjs。lab 日志中按端口求和的 gzip 字节不含 HTTP 头。18831 为静态版，18832 为 Go 版。重新生成数据后重启 lab 清除其缓存。
