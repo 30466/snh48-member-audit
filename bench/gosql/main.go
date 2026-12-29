@@ -10,6 +10,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"log"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -351,7 +352,7 @@ func gallery(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(obj{"total": total, "items": items, "pages": pages, "page": page, "options": opts, "photoOptions": photoOpts})
 }
-func main() {
+func openCatalog() {
 	var err error
 	db, err = sql.Open("sqlite3", "file:local/gallery-bench.sqlite?mode=ro&immutable=1&_cache_size=-2048")
 	if err != nil {
@@ -367,6 +368,21 @@ func main() {
 		log.Fatal(err)
 	}
 	http.HandleFunc("GET /api/gallery", gallery)
-	s := http.Server{Addr: "127.0.0.1:18828", ReadHeaderTimeout: 5 * time.Second}
+}
+func main() {
+	addr := "127.0.0.1:18828"
+	if os.Getenv("ARCHIVE_ONLY") != "1" {
+		openCatalog()
+	} else {
+		addr = "127.0.0.1:18830"
+	}
+	if path := os.Getenv("BENCH_ARCHIVE"); path != "" {
+		a, err := newArchive(path)
+		if err != nil {
+			log.Fatal(err)
+		}
+		http.HandleFunc("POST /api/archive/{key}", a.download)
+	}
+	s := http.Server{Addr: addr, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 90 * time.Second}
 	log.Fatal(s.ListenAndServe())
 }
