@@ -57,7 +57,7 @@ export function facets(m: Person) {
             : "状态未知",
   };
 }
-function index(raw: Person[]) {
+export function index(raw: Person[]) {
   const live = new Map(
     raw.flatMap((m) =>
       m.photos
