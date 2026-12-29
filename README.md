@@ -2,7 +2,52 @@
 
 从官网、塞纳河档案和粉丝站采集照片，保留历史版本。成员相册和照片广场使用同一份照片并集，失效存档是其中有本地备份且已没有有效直链的子集。
 
-## 模块与入口
+## 混合分流 · Nginx + Hono + SQLite
+
+**实验分支** · [返回主线对照表](https://github.com/30466/snh48-member-audit/blob/main/README.md#架构选择与分支导航) · [统一实验说明](https://github.com/30466/snh48-member-audit/blob/bench/compare/bench/README.md)
+
+`npm start` 启动这里保留的原网站。下图说明 `bench/` 中的实验，未替换生产部署。
+
+默认列表和未筛选相册由 Nginx 直接返回。搜索、组合筛选交给 Hono 和 SQLite。实验由测试客户端选择路径，尚未接到正式前端。
+
+```mermaid
+flowchart TD
+    U["测试客户端"]:::a
+    N["Nginx"]:::a
+    H["Hono<br/>成员搜索与条件联动"]:::b
+    Q["SQLite<br/>照片过滤、计数和分页"]:::b
+    B["TypeScript 离线生成查询表"]:::a
+    D["Hono 下载 + SQLite 配额"]:::d
+    P["默认页 JSON"]:::c
+    C["小缓存<br/>仅复用部分查询结果"]:::c
+    U --> N
+    N -->|组合查询| H
+    H --> Q
+    B -.-> Q
+    N -->|存档| D
+    B -.-> P
+    N -->|固定路径| P
+    H -->|可缓存请求| C
+    classDef a fill:#f1f5f9,stroke:#8494ac,color:#18283e
+    classDef b fill:#e8f0ff,stroke:#3768cc,color:#173a7a
+    classDef c fill:#e9f7ee,stroke:#28955a,color:#12442b
+    classDef d fill:#fff4df,stroke:#bd832e,color:#643806
+```
+
+| 访客操作 | 本方案如何处理 |
+| --- | --- |
+| 搜成员 | Hono 在成员摘要中查姓名、拼音等，筛出候选成员编号。 |
+| 选照片 | SQLite 按照片版本条件取匹配项并去重。Hono 根据候选版本计算可选条件，选择展示来源。 |
+| 翻页 | 组合查询由 SQLite 计数、排序并按页取记录，Hono 组装卡片。默认页面走静态文件。 |
+| 下载失效原图 | Hono 校验文件和额度，可写的 `quota.sqlite` 记录每个 IP 的下载次数。 本轮没有压测原图下载。 |
+
+**优势**　默认页不占用查询进程。相同条件被反复访问时，最多缓存 64 组结果，估算上限 2 MiB。关键词搜索和存档不进该缓存。
+
+**取舍**　静态文件、SQLite 和缓存必须来自同一版。筛选条件分散时命中率下降。轻量模式的 82.8 MiB 来自 bench/compare 的单独配置。
+
+[分流规则](bench/static.ts) · [缓存](bench/bounded.ts) · [查询分工](bench/query.ts)
+
+## 模块与入口（原网站和公共采集流程）
 
 | 职责 | 实现 | 运行方式 |
 | --- | --- | --- |
@@ -11,20 +56,7 @@
 | [身份核对](REVIEW.md) | 独立 Vue 3 + Hono，src/identity.ts 和 src/shared.ts 计算归属 | npm run review，本机 18809，按需运行 |
 | [数据库与备份](PHOTO_DATABASE.md) | MySQL 8，Flyway 版本管理，磁盘保存图片 | 首次初始化或升级时检查 |
 
-```mermaid
-flowchart LR
- A[三源独立采集] --> B[(MySQL 历次记录)]
- A --> C[本地图片文件]
- B --> D[成员映射]
- E[本机审核台] --> D
- D --> F[跨批次合并及链接判定]
- C --> F
- F --> G[网站索引及存档预览]
- G --> H[Hono 网站]
- H --> I[Vue 相册和广场]
- I --> J[有效图片由浏览器直连来源站]
- I --> K[存档原图经网站限额下载]
-```
+以下为各分支共用的采集背景。官网、塞纳河档案和粉丝站分别入库，按成员映射合并历史批次。公开网站的有效图片直接从来源站加载，私有备份不随实验代码发布。
 
 ## 三个来源
 
@@ -52,7 +84,7 @@ flowchart LR
 
 图片库独立运行，周任务不需要 CP 仓库、CP 迁移脚本或总选私有数据。两种结构共用一个源库连接。[兼容规则与离线演练](PHOTO_DATABASE.md#合作者备份)。
 
-## 本地运行
+## 原网站本地运行
 
 使用 Node.js 24.12+。在根目录运行 npm ci 和 npm run build。已有数据先按数据库文档升级，再运行 node src/jobs.ts catalog 和 npm start。空仓库不含图片、凭据和业务数据，首次采集按运行手册操作。
 
